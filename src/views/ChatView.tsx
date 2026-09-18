@@ -1,4 +1,5 @@
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import ResizeHandle from '../components/ResizeHandle';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   FolderTree,
@@ -1490,6 +1491,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   return (
     <div className={`chat-view ${rightSidebarOpen ? 'research-panel-open' : ''}`}>
       <div className={`codex-left-sidebar ${leftSidebarCollapsed ? 'is-collapsed' : ''}`} role="navigation" aria-label="任务与项目">
+        {!leftSidebarCollapsed && <ResizeHandle pane="left-sidebar" label="调整左侧栏宽度" />}
         <div className="codex-sidebar-primary">
           <button type="button" className="codex-new-task" onClick={handleNewSession} title="新建任务">
             <SquarePen size={16} />
@@ -1515,6 +1517,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
           )}
         </div>
         <section className="codex-recent-tasks" aria-label="最近任务">
+          {!leftSidebarCollapsed && <ResizeHandle pane="recent-tasks" label="调整最近任务区域高度" />}
           <div className="codex-sidebar-section-title">
             <span>最近任务</span>
             <span>{recentSessions.length}</span>

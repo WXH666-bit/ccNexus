@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Loader2 } from 'lucide-react';
+import ResizeHandle from '../ResizeHandle';
 import ContextBar from './ContextBar';
 import InputEditable from './InputEditable';
 import CompletionDropdown, { type CompletionItem } from './CompletionDropdown';
@@ -467,6 +468,7 @@ export default function ChatInputBox({
         }
       }}
     >
+      <ResizeHandle pane="composer" label="调整输入区域高度" />
       {visionState.status === 'working' && (
         <div className="vision-status-bar working">
           <Loader2 size={13} className="vision-spin" /> 正在识别图片 ({visionState.done}/{visionState.total})…

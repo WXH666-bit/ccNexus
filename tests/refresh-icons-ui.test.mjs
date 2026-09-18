@@ -38,12 +38,11 @@ test('refresh icon replays a click animation when a request resolves immediately
   const icon = read('src/components/RefreshIcon.tsx');
   const css = read('src/index.css');
 
-  assert.match(icon, /onPointerDown/);
-  assert.match(icon, /refresh-icon--clicked/);
-  assert.match(css, /\.refresh-icon--clicked/);
-  assert.match(css, /@keyframes refresh-icon-click/);
-  assert.match(css, /refresh-icon-spin\s+1100ms/);
-  assert.match(css, /refresh-icon-click\s+1000ms/);
+  assert.match(icon, /closest\('button'\)/);
+  assert.match(icon, /addEventListener\('click', animate, true\)/);
+  assert.match(icon, /removeEventListener\('click', animate, true\)/);
+  assert.match(icon, /spinning \|\| clicked/);
+  assert.match(css, /refresh-icon-spin\s+800ms/);
   assert.match(icon, /},\s*1000\);/);
 });
 

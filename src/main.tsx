@@ -4,6 +4,7 @@ import App from './App';
 import './i18n';
 import './index.css';
 import './codex.css';
+import './resizable.css';
 import {
   applyAppearancePreferences,
   getLocalAppearancePreferences,

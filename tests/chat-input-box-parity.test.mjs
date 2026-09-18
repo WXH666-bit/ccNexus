@@ -123,10 +123,11 @@ test('ChatInputBox token indicator is vertically centered in the context bar', (
   assert.match(wrapRule, /height:\s*14px;/);
 });
 
-test('ChatInputBox does not render the top resize slider', () => {
+test('ChatInputBox uses the shared pane handle without restoring the legacy resize slider', () => {
   const source = read('src/components/ChatInputBox/index.tsx');
   const styles = read('src/index.css');
 
+  assert.match(source, /<ResizeHandle pane="composer"/);
   assert.equal(source.includes('resize-handle'), false);
   assert.equal(styles.includes('.resize-handle'), false);
 });

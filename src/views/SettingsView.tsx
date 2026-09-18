@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ResizeHandle from '../components/ResizeHandle';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -68,6 +69,7 @@ export default function SettingsView() {
   return (
     <div className="settings-view">
       <div className="settings-sidebar">
+        <ResizeHandle pane="settings-sidebar" label="调整设置导航宽度" />
         <div className="settings-sidebar-header">
           <button className="view-back-btn" onClick={() => navigate('/chat')} title="Back to chat" aria-label="Back to chat">
             <ChevronLeft size={18} />

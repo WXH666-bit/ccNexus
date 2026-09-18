@@ -45,14 +45,43 @@ test('Markdown files open in a safe preview and retain an editable source mode',
   assert.match(source, /renderMarkdownDocument/);
   assert.match(source, /renderMarkdown\(source\)/);
   assert.match(markdown, /DOMPurify\.sanitize/);
-  assert.match(source, /role="tablist" aria-label="Markdown 查看模式"/);
+  assert.match(source, /aria-label=\{isHtml \? 'HTML 查看模式' : 'Markdown 查看模式'\}/);
   assert.match(source, /<span>预览<\/span>/);
-  assert.match(source, /<span>编辑<\/span>/);
+  assert.match(source, /<span>\{isHtml \? '源码' : '编辑'\}<\/span>/);
   assert.match(source, /className="file-markdown-preview markdown-body"/);
   assert.match(source, /dangerouslySetInnerHTML=\{\{ __html: renderedMarkdown \}\}/);
   assert.match(source, /className="file-editor-textarea"/);
   assert.match(source, /loadingFile && <div className="file-editor-loading">正在加载文件…<\/div>/);
   assert.match(styles, /\.file-markdown-preview\.markdown-body\s*\{[^}]*overflow:\s*auto;/s);
+});
+
+test('HTML files open as an isolated interface preview and retain editable source', () => {
+  const source = read('src/components/FileExplorer.tsx');
+  const styles = read('src/index.css');
+
+  assert.match(source, /const HTML_EXTS = new Set\(\['html', 'htm'\]\)/);
+  assert.match(source, /buildHtmlPreviewDocument/);
+  assert.match(source, /parsed\.querySelectorAll\('base'\)\.forEach\(element => element\.remove\(\)\)/);
+  assert.match(source, /"default-src 'none'"/);
+  assert.match(source, /"connect-src 'none'"/);
+  assert.match(source, /"frame-src 'none'"/);
+  assert.match(source, /"object-src 'none'"/);
+  assert.match(source, /"base-uri 'none'"/);
+  assert.match(source, /HTML_PREVIEW_MAX_RESOURCES = 64/);
+  assert.match(source, /HTML_PREVIEW_MAX_RESOURCE_BYTES = 4 \* 1024 \* 1024/);
+  assert.match(source, /parsed\.querySelectorAll\('iframe, frame, object, embed, portal'\)/);
+  assert.match(source, /if \(!href\.startsWith\('#'\)\) element\.removeAttribute\('href'\)/);
+  assert.match(source, /window\.ccNexusDesktop\?\.readFile/);
+  assert.match(source, /hydrateAssets\(stylesheets, 'href', 'stylesheet'\)/);
+  assert.match(source, /hydrateAssets\(Array\.from\(parsed\.querySelectorAll\('script\[src\]'\)\), 'src', 'script'\)/);
+  assert.match(source, /className="file-html-preview-frame"/);
+  assert.match(source, /srcDoc=\{htmlPreview\.source\}/);
+  assert.match(source, /sandbox="allow-forms allow-scripts"/);
+  assert.doesNotMatch(source, /sandbox="[^"]*allow-same-origin/);
+  assert.match(source, /referrerPolicy="no-referrer"/);
+  assert.match(source, /<span>\{isHtml \? '源码' : '编辑'\}<\/span>/);
+  assert.match(styles, /\.file-html-preview\s*\{[^}]*flex:\s*1;/s);
+  assert.match(styles, /\.file-html-preview-frame\s*\{[^}]*background:\s*#fff;/s);
 });
 
 test('Markdown preview resolves workspace assets and routes links through controlled desktop APIs', () => {

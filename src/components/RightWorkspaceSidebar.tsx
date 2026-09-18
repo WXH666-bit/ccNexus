@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import ResizeHandle from './ResizeHandle';
 import { FileCode2, Globe2, PanelRightClose, ScanSearch } from 'lucide-react';
 
 export type RightWorkspaceTab = 'review' | 'file' | 'web';
@@ -56,6 +57,7 @@ export default function RightWorkspaceSidebar({
 
   return (
     <aside className={`codex-right-sidebar ${open ? 'is-open' : 'is-collapsed'}`} aria-label="工作区工具">
+      {open && <ResizeHandle pane="right-sidebar" label="调整右侧工具区宽度" />}
       <div className="codex-right-panel" aria-hidden={!open}>
         {activeMeta && ActiveIcon ? (
           <div className="codex-right-panel-header">

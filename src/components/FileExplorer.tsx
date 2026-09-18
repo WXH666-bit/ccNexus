@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Save,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import RefreshIcon from './RefreshIcon';
@@ -74,7 +75,8 @@ export interface FileEditorState {
 }
 
 const MARKDOWN_EXTS = new Set(['md', 'markdown']);
-const CODE_EXTS = new Set(['js', 'jsx', 'ts', 'tsx', 'json', 'css', 'html', 'md', 'markdown', 'mjs', 'cjs']);
+const HTML_EXTS = new Set(['html', 'htm']);
+const CODE_EXTS = new Set(['js', 'jsx', 'ts', 'tsx', 'json', 'css', 'html', 'htm', 'md', 'markdown', 'mjs', 'cjs']);
 
 function extensionOf(name: string) {
   const match = /\.([^.]+)$/.exec(name);
@@ -147,6 +149,160 @@ function assignMarkdownHeadingIds(container: HTMLElement) {
   });
 }
 
+type HtmlPreviewAssetKind = 'image' | 'stylesheet' | 'script';
+
+interface HtmlPreviewDocument {
+  source: string;
+  unavailableAssets: number;
+}
+
+const HTML_PREVIEW_MAX_RESOURCES = 64;
+const HTML_PREVIEW_MAX_RESOURCE_BYTES = 4 * 1024 * 1024;
+const HTML_PREVIEW_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' data:",
+  "style-src 'unsafe-inline' data:",
+  'img-src data:',
+  'font-src data:',
+  'media-src data:',
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "worker-src 'none'",
+].join('; ');
+
+function normalizeHtmlPreviewInlineResource(rawSource: string, kind: HtmlPreviewAssetKind) {
+  const source = rawSource.trim();
+  if (!source) return '';
+  if (!/^data:/i.test(source)) {
+    try {
+      new URL(source);
+      return '';
+    } catch {
+      return null;
+    }
+  }
+
+  if (kind === 'image') {
+    return /^data:image\/(?:png|jpe?g|gif|webp|bmp|x-icon);/i.test(source) ? source : '';
+  }
+  if (kind === 'stylesheet') return /^data:text\/css[;,]/i.test(source) ? source : '';
+  return /^data:(?:text|application)\/(?:javascript|ecmascript)[;,]/i.test(source) ? source : '';
+}
+
+function htmlPreviewTextDataUrl(content: string, mimeType: string) {
+  return `data:${mimeType};charset=utf-8,${encodeURIComponent(content)}`;
+}
+
+async function buildHtmlPreviewDocument(
+  source: string,
+  currentPath: string,
+  readFile?: (path: string) => Promise<FileResponse>,
+): Promise<HtmlPreviewDocument> {
+  if (typeof DOMParser === 'undefined') throw new Error('HTML preview is unavailable');
+
+  const parsed = new DOMParser().parseFromString(source, 'text/html');
+  parsed.querySelectorAll('base').forEach(element => element.remove());
+  parsed.querySelectorAll('meta[http-equiv]').forEach(element => element.remove());
+  parsed.querySelectorAll('iframe, frame, object, embed, portal').forEach(element => element.remove());
+  parsed.querySelectorAll('link:not([rel~="stylesheet" i])').forEach(element => element.remove());
+  parsed.querySelectorAll('[srcset]').forEach(element => element.removeAttribute('srcset'));
+  parsed.querySelectorAll('a[href]').forEach(element => {
+    const href = element.getAttribute('href')?.trim() || '';
+    if (!href.startsWith('#')) element.removeAttribute('href');
+  });
+  parsed.querySelectorAll('form[action]').forEach(element => element.removeAttribute('action'));
+
+  const csp = parsed.createElement('meta');
+  csp.setAttribute('http-equiv', 'Content-Security-Policy');
+  csp.setAttribute('content', HTML_PREVIEW_CSP);
+  parsed.head.prepend(csp);
+
+  const fileCache = new Map<string, Promise<FileResponse | null>>();
+  let unavailableAssets = 0;
+  let loadedResourceBytes = 0;
+
+  const loadWorkspaceFile = (path: string) => {
+    const cached = fileCache.get(path);
+    if (cached) return cached;
+    if (fileCache.size >= HTML_PREVIEW_MAX_RESOURCES) return Promise.resolve(null);
+    const pending = readFile
+      ? readFile(path)
+        .then(file => {
+          if (loadedResourceBytes + file.size > HTML_PREVIEW_MAX_RESOURCE_BYTES) return null;
+          loadedResourceBytes += file.size;
+          return file;
+        })
+        .catch(() => null)
+      : Promise.resolve(null);
+    fileCache.set(path, pending);
+    return pending;
+  };
+
+  const resolveAsset = async (rawSource: string, kind: HtmlPreviewAssetKind) => {
+    const inlineSource = normalizeHtmlPreviewInlineResource(rawSource, kind);
+    if (inlineSource !== null) return inlineSource || null;
+
+    const resolvedPath = resolveWorkspaceRelativePath(currentPath, rawSource);
+    if (!resolvedPath) return null;
+    const file = await loadWorkspaceFile(resolvedPath);
+    if (!file?.content || file.isBinary) return null;
+
+    if (kind === 'image') {
+      if (!file.isImage || !file.mimeType?.startsWith('image/')) return null;
+      return `data:${file.mimeType};base64,${file.content}`;
+    }
+    if (file.isImage) return null;
+    return htmlPreviewTextDataUrl(
+      file.content,
+      kind === 'stylesheet' ? 'text/css' : 'text/javascript',
+    );
+  };
+
+  const hydrateAssets = async (
+    elements: Element[],
+    attribute: 'src' | 'href',
+    kind: HtmlPreviewAssetKind,
+  ) => {
+    await Promise.all(elements.map(async element => {
+      const rawSource = element.getAttribute(attribute)?.trim();
+      if (!rawSource) return;
+      const resolvedSource = await resolveAsset(rawSource, kind);
+      if (resolvedSource) {
+        element.setAttribute(attribute, resolvedSource);
+        if (kind === 'image') {
+          element.setAttribute('loading', 'lazy');
+          element.setAttribute('decoding', 'async');
+        } else {
+          element.removeAttribute('integrity');
+          element.removeAttribute('crossorigin');
+          element.removeAttribute('referrerpolicy');
+        }
+        return;
+      }
+      element.removeAttribute(attribute);
+      element.setAttribute('data-preview-unavailable', 'true');
+      unavailableAssets += 1;
+    }));
+  };
+
+  const stylesheets = Array.from(parsed.querySelectorAll('link[href]'))
+    .filter(link => link.getAttribute('rel')?.split(/\s+/).some(value => value.toLowerCase() === 'stylesheet'));
+
+  await Promise.all([
+    hydrateAssets(Array.from(parsed.querySelectorAll('img[src], input[type="image"][src]')), 'src', 'image'),
+    hydrateAssets(stylesheets, 'href', 'stylesheet'),
+    hydrateAssets(Array.from(parsed.querySelectorAll('script[src]')), 'src', 'script'),
+  ]);
+
+  return {
+    source: `<!doctype html>\n${parsed.documentElement.outerHTML}`,
+    unavailableAssets,
+  };
+}
+
 function TreeNode({
   node,
   selectedPath,
@@ -208,24 +364,64 @@ function TreeNode({
 export function FileContentPanel({ editor }: { editor: FileEditorState | null }) {
   const selectedPath = editor?.selectedFile?.path || '';
   const isMarkdown = MARKDOWN_EXTS.has(extensionOf(editor?.selectedFile?.name || ''));
-  const [markdownMode, setMarkdownMode] = useState<'preview' | 'source'>('preview');
+  const isHtml = HTML_EXTS.has(extensionOf(editor?.selectedFile?.name || ''));
+  const isPreviewableText = isMarkdown || isHtml;
+  const [viewMode, setViewMode] = useState<'preview' | 'source'>('preview');
   const [markdownError, setMarkdownError] = useState('');
+  const [htmlPreview, setHtmlPreview] = useState<HtmlPreviewDocument>({ source: '', unavailableAssets: 0 });
+  const [htmlPreviewLoading, setHtmlPreviewLoading] = useState(false);
+  const [htmlPreviewError, setHtmlPreviewError] = useState('');
+  const [htmlPreviewRevision, setHtmlPreviewRevision] = useState(0);
   const markdownPreviewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMarkdownMode(isMarkdown ? 'preview' : 'source');
+    setViewMode(isPreviewableText ? 'preview' : 'source');
     setMarkdownError('');
-  }, [isMarkdown, selectedPath]);
+    setHtmlPreview({ source: '', unavailableAssets: 0 });
+    setHtmlPreviewLoading(false);
+    setHtmlPreviewError('');
+  }, [isPreviewableText, selectedPath]);
 
   const renderedMarkdown = useMemo(() => (
-    isMarkdown && markdownMode === 'preview'
+    isMarkdown && viewMode === 'preview'
       ? renderMarkdownDocument(editor?.draft || '')
       : ''
-  ), [editor?.draft, isMarkdown, markdownMode]);
+  ), [editor?.draft, isMarkdown, viewMode]);
+
+  useEffect(() => {
+    const source = editor?.draft || '';
+    if (editor?.loadingFile || !isHtml || viewMode !== 'preview' || !source.trim()) {
+      setHtmlPreview({ source: '', unavailableAssets: 0 });
+      setHtmlPreviewLoading(false);
+      setHtmlPreviewError('');
+      return;
+    }
+
+    let active = true;
+    setHtmlPreviewLoading(true);
+    setHtmlPreviewError('');
+    void buildHtmlPreviewDocument(source, selectedPath, window.ccNexusDesktop?.readFile)
+      .then(result => {
+        if (!active) return;
+        setHtmlPreview(result);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHtmlPreview({ source: '', unavailableAssets: 0 });
+        setHtmlPreviewError('无法安全准备 HTML 预览，请切换到源码检查文件');
+      })
+      .finally(() => {
+        if (active) setHtmlPreviewLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editor?.draft, editor?.loadingFile, htmlPreviewRevision, isHtml, selectedPath, viewMode]);
 
   useEffect(() => {
     const container = markdownPreviewRef.current;
-    if (!container || !isMarkdown || markdownMode !== 'preview') return;
+    if (!container || !isMarkdown || viewMode !== 'preview') return;
 
     let active = true;
     assignMarkdownHeadingIds(container);
@@ -274,7 +470,7 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
     return () => {
       active = false;
     };
-  }, [isMarkdown, markdownMode, renderedMarkdown, selectedPath]);
+  }, [isMarkdown, renderedMarkdown, selectedPath, viewMode]);
 
   const handleMarkdownClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
@@ -355,17 +551,28 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
           {dirty && <em>已修改</em>}
         </div>
         <div className="file-editor-header-tools">
-          {isMarkdown && !fileMeta?.isBinary && !fileMeta?.isImage && (
-            <div className="file-editor-mode-switch" role="tablist" aria-label="Markdown 查看模式">
-              <button type="button" role="tab" aria-selected={markdownMode === 'preview'} className={markdownMode === 'preview' ? 'is-active' : ''} onClick={() => setMarkdownMode('preview')} title="预览 Markdown">
+          {isPreviewableText && !fileMeta?.isBinary && !fileMeta?.isImage && (
+            <div className="file-editor-mode-switch" role="tablist" aria-label={isHtml ? 'HTML 查看模式' : 'Markdown 查看模式'}>
+              <button type="button" role="tab" aria-selected={viewMode === 'preview'} className={viewMode === 'preview' ? 'is-active' : ''} onClick={() => setViewMode('preview')} title={isHtml ? '预览 HTML 界面' : '预览 Markdown'}>
                 <Eye size={13} /><span>预览</span>
               </button>
-              <button type="button" role="tab" aria-selected={markdownMode === 'source'} className={markdownMode === 'source' ? 'is-active' : ''} onClick={() => setMarkdownMode('source')} title="编辑 Markdown">
-                <Code2 size={13} /><span>编辑</span>
+              <button type="button" role="tab" aria-selected={viewMode === 'source'} className={viewMode === 'source' ? 'is-active' : ''} onClick={() => setViewMode('source')} title={isHtml ? '查看并编辑 HTML 源码' : '编辑 Markdown'}>
+                <Code2 size={13} /><span>{isHtml ? '源码' : '编辑'}</span>
               </button>
             </div>
           )}
           <div className="file-editor-actions">
+            {isHtml && viewMode === 'preview' && (
+              <button
+                type="button"
+                onClick={() => setHtmlPreviewRevision(value => value + 1)}
+                disabled={loadingFile || htmlPreviewLoading || !draft.trim()}
+                title="刷新 HTML 预览并重新加载本地资源"
+                aria-label="刷新 HTML 预览"
+              >
+                <RefreshIcon size={14} spinning={htmlPreviewLoading} />
+              </button>
+            )}
             <button type="button" onClick={saveFile} disabled={!dirty || saving || fileMeta?.isBinary || fileMeta?.isImage} title="保存" aria-label="保存文件">
               <Save size={14} />
             </button>
@@ -378,6 +585,7 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
       {fileError && <div className="file-explorer-error">{fileError}</div>}
       {notice && <div className="file-explorer-notice">{notice}</div>}
       {markdownError && <div className="file-explorer-error">{markdownError}</div>}
+      {htmlPreviewError && <div className="file-explorer-error">{htmlPreviewError}</div>}
       {loadingFile && <div className="file-editor-loading">正在加载文件…</div>}
       {fileMeta?.isImage && fileMeta.content && (
         <div className="file-image-preview">
@@ -385,7 +593,7 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
         </div>
       )}
       {fileMeta?.isBinary && <div className="file-explorer-empty">二进制文件暂不支持编辑。</div>}
-      {!loadingFile && !fileMeta?.isBinary && !fileMeta?.isImage && isMarkdown && markdownMode === 'preview' && (
+      {!loadingFile && !fileMeta?.isBinary && !fileMeta?.isImage && isMarkdown && viewMode === 'preview' && (
         draft.trim() ? (
           <div
             ref={markdownPreviewRef}
@@ -399,7 +607,36 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
           <div className="file-editor-placeholder file-markdown-empty">这个 Markdown 文件目前是空的。切换到编辑即可开始写入。</div>
         )
       )}
-      {!loadingFile && !fileMeta?.isBinary && !fileMeta?.isImage && (!isMarkdown || markdownMode === 'source') && (
+      {!loadingFile && !fileMeta?.isBinary && !fileMeta?.isImage && isHtml && viewMode === 'preview' && (
+        draft.trim() ? (
+          <div className="file-html-preview" role="tabpanel" aria-label="HTML 界面预览" aria-busy={htmlPreviewLoading}>
+            <div className="file-html-preview-status" aria-live="polite">
+              <ShieldCheck size={13} aria-hidden="true" />
+              <span>{htmlPreviewLoading ? '正在准备隔离预览…' : '隔离预览'}</span>
+              {!htmlPreviewLoading && htmlPreview.unavailableAssets > 0 && (
+                <em>{htmlPreview.unavailableAssets} 个资源未能加载</em>
+              )}
+            </div>
+            {htmlPreviewLoading ? (
+              <div className="file-html-preview-loading">正在加载 HTML 界面…</div>
+            ) : htmlPreview.source ? (
+              <iframe
+                key={`${selectedPath}:${htmlPreviewRevision}`}
+                className="file-html-preview-frame"
+                title={`${selectedFile.name} HTML 预览`}
+                srcDoc={htmlPreview.source}
+                sandbox="allow-forms allow-scripts"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="file-html-preview-loading">预览暂不可用</div>
+            )}
+          </div>
+        ) : (
+          <div className="file-editor-placeholder file-html-empty">这个 HTML 文件目前是空的。切换到源码即可开始写入。</div>
+        )
+      )}
+      {!loadingFile && !fileMeta?.isBinary && !fileMeta?.isImage && (!isPreviewableText || viewMode === 'source') && (
         <textarea
           className="file-editor-textarea"
           spellCheck={false}
