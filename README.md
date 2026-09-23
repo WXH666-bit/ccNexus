@@ -1,5 +1,10 @@
 # ccNexus
 
+点击语言标题展开或收起内容。 / Click a language heading to expand or collapse its content.
+
+<details open>
+<summary><strong>简体中文</strong></summary>
+
 ccNexus 是一个面向 Windows 的 Electron 桌面客户端，用于操作 Claude
 Code。它提供聊天、会话历史、工作区文件、进程管理、供应商模式、权限控制、
 MCP/Skills 管理和用量统计等功能。
@@ -144,3 +149,175 @@ pnpm desktop:dist
   renderer 估算值替代。
 - 修改聊天、会话、输入、usage、进程、权限或状态行为前，先检查对应的
   `_ccgui/ccgui-src` 实现。
+
+</details>
+
+<details>
+<summary><strong>English</strong></summary>
+
+ccNexus is an Electron desktop client for Windows that lets you work with Claude
+Code. It provides chat, session history, workspace files, process management,
+provider modes, permission controls, MCP/Skills management, and usage statistics.
+
+## Architecture
+
+ccNexus is a desktop-only application. It does not provide a standalone browser
+interface, Express broker, or WebSocket broker.
+
+```text
+Electron main process
+  ├─ BrowserWindow + native title bar
+  ├─ preload.cjs contextBridge
+  └─ desktop/runtime/
+       └─ daemonBridge.js
+            └─ desktop/daemon/ccnexus-daemon.js
+                 └─ Persistent Claude Agent SDK query
+
+React/Vite renderer
+  └─ window.ccNexusDesktop typed IPC API
+```
+
+- `desktop/main.js` manages the Electron lifecycle, windows, system tray, menus,
+  updates, and IPC handlers.
+- `desktop/preload.cjs` exposes only the reviewed `window.ccNexusDesktop` API.
+  The renderer cannot access Node.js, the filesystem, child processes, or the
+  Claude SDK directly.
+- `desktop/runtime/` manages workspaces, sessions, files, providers, processes,
+  prompt enhancement, and chat control.
+- `desktop/daemon/` runs persistent Claude Agent SDK query processes over NDJSON.
+- `src/` contains the React/Vite renderer loaded by Electron.
+- `server/` contains shared helpers for Claude history, protocols, request
+  options, and tools used by the desktop runtime. It is not a standalone server
+  entry point.
+- `_ccgui/ccgui-src` is the local reference implementation for behavior and data
+  flow.
+
+## Features
+
+- Streaming chat, image attachments, and workspace-isolated session history,
+  search, favorites, renaming, deletion, and export.
+- Controls for models, agents, reasoning effort, permission modes, streaming
+  output, and long-context mode.
+- Project file browsing, tracking and undoing AI file changes, and management of
+  related Node.js processes.
+- Claude Code CLI login, local settings and provider switching, and controlled
+  MCP/Skills management.
+- Context usage, token, cost, and cache statistics, along with task, tool call,
+  and permission status.
+- Native Windows title bar, system tray, themes, custom backgrounds, and app
+  updates.
+
+## HTML File Preview
+
+Select an `.html` or `.htm` file in the workspace file tree on the left to open
+its page preview on the right. Use **Source** (源码) at the top to edit the file,
+then save your changes or switch back to **Preview** (预览) to view the current
+draft. The refresh button reruns the page and reloads its referenced local assets.
+
+The preview supports inline styles and scripts, as well as directly referenced
+workspace images, CSS, and JavaScript files. Pages run in an isolated environment
+without network requests or desktop API access. Pages that rely on remote CDNs,
+backend APIs, module imports, or relative assets inside CSS may not display fully.
+A count indicates directly referenced assets that could not be loaded.
+
+## Adjusting the Layout
+
+Drag the short handles along panel boundaries to resize the left and right
+sidebars, recent tasks area, input area, and settings navigation. A guide line
+appears while dragging; the size is applied when you release the handle to avoid
+repeated layout work in long conversations and animated HTML previews.
+
+Sizes are saved in ccNexus's local UI state and constrained automatically when
+the window becomes smaller. Use arrow keys for fine adjustments, Shift + arrow
+keys for larger steps, or double-click the handle or press Home / Enter to restore
+the default. Handles, dividers, and selected states follow the light or dark theme
+while allowing custom backgrounds to remain visible.
+
+## Requirements
+
+- Windows
+- Node.js 20 or later
+- pnpm
+- Claude Code CLI installed and authenticated
+
+## Development
+
+Install dependencies and start the Vite renderer and Electron together:
+
+```powershell
+pnpm install
+pnpm desktop:dev
+```
+
+In development, Electron loads the renderer from `http://127.0.0.1:5000`.
+To start the Electron main process separately, first start Vite in another terminal:
+
+```powershell
+pnpm exec vite --port 5000 --host 127.0.0.1
+pnpm desktop:host
+```
+
+To debug the daemon directly:
+
+```powershell
+pnpm desktop:daemon
+```
+
+## Validation
+
+Run focused tests for the changes first, followed by the full protocol test suite,
+type checking, the build, and a patch whitespace check:
+
+```powershell
+node tests\context-usage.test.mjs
+node tests\claude-history.test.mjs
+node tests\assistant-turn.test.mjs
+node tests\chat-protocol.test.mjs
+node tests\chat-view-session-restore.test.mjs
+node tests\desktop-chat-ipc.test.mjs
+node tests\desktop-session-ipc.test.mjs
+node tests\desktop-config-ipc.test.mjs
+node tests\desktop-usage-statistics.test.mjs
+node tests\markdown-table.test.mjs
+node tests\file-changes-management.test.mjs
+node tests\desktop-titlebar.test.mjs
+
+pnpm test:protocol
+pnpm exec tsc --noEmit
+pnpm build
+git diff --check
+```
+
+Tests use the native Node.js test runner and live in `tests/`. Tests and diagnostics
+that need mock Claude configuration must use isolated temporary directories and
+must not write to real user configuration directories.
+
+## Packaging
+
+```powershell
+pnpm desktop:pack
+pnpm desktop:dist
+```
+
+`desktop:pack` creates an unpacked Windows application. `desktop:dist` creates an
+NSIS installer. Both write their output to `release/`. Windows installers must be
+named `ccNexus-Setup-<version>.exe`; update metadata and the corresponding
+`.exe.blockmap` must reference exactly the same installer filename.
+
+## Project Guidelines
+
+- Keep the preload IPC surface narrow. Renderer capabilities must go through
+  `window.ccNexusDesktop`.
+- Claude configuration, provider files, credentials, OAuth data, and project
+  `.claude` content are read-only by default. MCP/Skills management is a controlled
+  exception: writes must preserve unrelated fields and validate paths.
+- Keep sessions and workspaces isolated. Reject history, SDK, usage, permission,
+  and tool events from stale sessions.
+- Reuse the daemon's persistent SDK query unless the actual runtime signature or
+  process launch conditions change.
+- Calculate context usage and cache statistics from real assistant usage, never
+  from aggregated result usage or renderer estimates.
+- Before changing chat, session, input, usage, process, permission, or status
+  behavior, check the corresponding `_ccgui/ccgui-src` implementation.
+
+</details>
