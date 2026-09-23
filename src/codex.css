@@ -554,15 +554,15 @@ textarea:focus-visible,
   width: 48px;
   height: 48px;
   margin-bottom: 14px;
-  border: 1px solid var(--border-subtle);
+  border: none;
   border-radius: 13px;
-  background: var(--surface-panel);
-  box-shadow: var(--shadow);
+  background: transparent;
+  box-shadow: none;
 }
 
 .welcome-brand-logo {
-  width: 38px;
-  height: 38px;
+  width: 100%;
+  height: 100%;
 }
 
 .welcome-title {

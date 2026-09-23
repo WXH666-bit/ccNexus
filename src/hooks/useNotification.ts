@@ -46,7 +46,7 @@ export function useNotification() {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(title, {
         body: body || '',
-        icon: '/favicon.ico',
+        icon: './ccnexus-logo.png',
       });
     }
 
