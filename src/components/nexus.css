@@ -1,0 +1,190 @@
+.nexus-dialog {
+  margin: auto;
+  padding: 22px;
+  width: min(420px, calc(100vw - 40px));
+  max-height: calc(100vh - 92px);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  color: var(--text-primary);
+  box-shadow: 0 18px 60px #0003;
+  font-size: 13px;
+}
+.nexus-dialog::backdrop { background: rgb(0 0 0 / 38%); }
+.nexus-dialog form, .nexus-dialog label { display: grid; gap: 16px; }
+.nexus-dialog label { gap: 7px; }
+.nexus-dialog header, .nexus-dialog footer, .nexus-dialog button, .nexus-dialog .nexus-forget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nexus-dialog h3 { flex: 1; font-size: 16px; }
+.nexus-dialog p { color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.nexus-dialog [role=alert] { color: var(--accent-red); }
+.nexus-dialog button, .nexus-dialog input:not([type=checkbox]) {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+.nexus-dialog button { justify-content: center; cursor: pointer; }
+.nexus-dialog header button { background: none; border: none; padding: 4px; }
+.nexus-dialog button:hover { background: var(--bg-hover); }
+.nexus-dialog button:disabled { opacity: .6; cursor: default; }
+.nexus-dialog input:focus-visible { outline: 1px solid var(--accent-blue); }
+.nexus-role-models summary { cursor: pointer; }
+.nexus-dialog .nexus-role-models label {
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  margin-top: 9px;
+  color: var(--text-secondary);
+}
+.nexus-dialog .nexus-role-models input { color: var(--text-primary); }
+.nexus-dialog footer { justify-content: flex-end; }
+.nexus-dialog button[type=submit] { background: var(--accent-blue); color: var(--bg-primary); }
+.nexus-engine-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.nexus-engine-button:disabled { cursor: default; }
+.nexus-engine-button strong { font-weight: 600; color: var(--text-primary); }
+.nexus-engine-button .selector-button-text { max-width: clamp(72px, 19vw, 230px); }
+.button-area[data-provider=nexus] .mode-select-wrap { flex: none; }
+.nexus-engine-button svg, .nexus-engine-button strong { flex-shrink: 0; }
+.nexus-role { max-width: 105px; background: var(--bg-secondary); border: 0; border-radius: 6px; color: var(--text-secondary); font-size: 12px; padding: 4px; }
+.nexus-tokens {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nexus-tokens:hover { color: var(--accent-blue); }
+.context-usage-overlay .context-usage-dialog.nexus-usage { width: min(490px, 100%); border-radius: 14px; }
+.nexus-usage .context-usage-content { padding: 16px 20px 20px; }
+.nexus-usage-caption { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.nexus-usage-caption strong { overflow-wrap: anywhere; }
+.nexus-usage-caption span, .nexus-usage p { font-size: 12px; color: var(--text-secondary); }
+.nexus-usage table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+.nexus-usage :is(th, td) { padding: 8px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.nexus-usage th { color: var(--text-secondary); font-weight: 400; }
+.nexus-usage th:first-child { text-align: left; }
+.nexus-usage thead { background: var(--bg-tertiary); font-size: 12px; }
+.nexus-usage table:first-of-type tbody tr:last-child > * { border-top: 1px solid var(--border-color); color: var(--text-primary); font-weight: 600; }
+.nexus-model-usage th:first-child { overflow-wrap: anywhere; }
+.nexus-model-usage th:not(:first-child) { white-space: nowrap; }
+.nexus-usage p { margin: 10px 0 0; line-height: 1.6; }
+.nexus-dialog.nexus-changes { width: min(930px, calc(100vw - 44px)); }
+.nexus-changes h3 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.nexus-changes > p, .nexus-changes footer { margin-top: 16px; }
+.nexus-git-tabs { display: flex; align-items: center; margin: 16px 0 12px; gap: 6px; }
+.nexus-git-tabs span { color: var(--text-secondary); margin-left: auto; font-size: 12px; }
+.nexus-git-tabs button, .nexus-git-browser button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+}
+.nexus-changes [aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent-blue) 12%, transparent);
+  color: var(--accent-blue);
+}
+.nexus-git-browser {
+  display: grid;
+  grid-template-columns: minmax(130px, 29%) minmax(0, 1fr);
+  height: min(53vh, 530px);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.nexus-git-browser nav, .nexus-git-browser section { overflow: auto; padding: 7px; }
+.nexus-git-browser nav { border-right: 1px solid var(--border-color); }
+.nexus-git-browser nav button { justify-content: flex-start; width: 100%; text-align: left; }
+.nexus-git-browser nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nexus-git-browser nav b { color: var(--accent-blue); font: 600 12px var(--font-mono); }
+.nexus-git-browser b:is([data-code="?"], [data-code="A"]) { color: var(--accent-green); }
+.nexus-git-browser b[data-code="D"], .nexus-changes .nexus-revert { color: var(--accent-red); }
+.nexus-git-browser section { padding: 12px 0; background: var(--bg-primary); }
+.nexus-git-browser section p { padding: 0 12px; }
+.nexus-git-browser pre { font: 12px/1.7 var(--font-mono); width: max-content; min-width: 100%; margin: 0; tab-size: 4; }
+.nexus-git-browser pre span { display: block; padding: 0 14px; }
+.nexus-git-browser .hunk { color: var(--accent-blue); background: var(--bg-tertiary); }
+.nexus-git-browser .added { background: color-mix(in srgb, var(--accent-green) 14%, transparent); }
+.nexus-git-browser .removed { background: color-mix(in srgb, var(--accent-red) 12%, transparent); }
+.nexus-archive, .nexus-team header, .nexus-member-row, .nexus-member-row button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.nexus-archive { justify-content: center; margin: 16px; color: var(--text-secondary); font-size: 13px; }
+.nexus-archive button, .nexus-member-row button { background: transparent; border: 0; cursor: pointer; color: inherit; }
+.nexus-archive button, .nexus-member[data-state=running] button:first-child > svg:first-child { color: var(--accent-blue); }
+.context-tool-btn.nexus-team-mode[aria-pressed=true] {
+  color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 14%, transparent);
+}
+.nexus-team {
+  container-type: inline-size;
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-secondary) 72%, transparent);
+  border-radius: 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  margin: 8px 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.nexus-team header { padding: 11px 14px; font-weight: 600; flex-wrap: wrap; }
+.nexus-goal-phase { font-size: 12px; font-weight: 500; color: var(--accent-blue); }
+.nexus-goal-phase[data-state=completed] { color: var(--accent-green); }
+.nexus-goal-phase[data-state=paused] { color: var(--accent-orange); }
+.nexus-goal-phase[data-state=revised] { color: var(--text-secondary); }
+.nexus-goal-intent { padding: 0 14px 12px; overflow-wrap: anywhere; }
+.nexus-goal-intent p { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.nexus-goal-intent p + p { margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
+.nexus-team header span { margin-left: auto; font-weight: 400; }
+.nexus-team header span, .nexus-team small { color: var(--text-muted); font-size: 12px; }
+.nexus-team header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-blue);
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font: inherit;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--accent-blue) 10%, transparent);
+  cursor: pointer;
+}
+.nexus-team header button:hover { background: color-mix(in srgb, var(--accent-blue) 18%, transparent); }
+.nexus-member-row small, .nexus-member-row strong { white-space: nowrap; }
+.nexus-member-detail .nexus-dependencies { color: var(--text-muted); font-size: 12px; }
+.nexus-member[data-state=blocked] button:first-child > svg:first-child { color: var(--accent-orange); }
+@container (max-width: 390px) {
+  .nexus-member-row .nexus-prerequisites { display: none; }
+  .nexus-member-row button:first-child { gap: 5px; }
+}
+.nexus-member { border-top: 1px solid var(--border-color); }
+.nexus-member-row { padding: 0 10px 0 14px; gap: 4px; }
+.nexus-member-row:hover { background: var(--bg-hover); }
+.nexus-member-row button:first-child { padding: 10px 0; min-width: 0; flex: 1; font: inherit; }
+.nexus-member-row strong { font-weight: 500; }
+.nexus-member-row button span { text-align: left; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
+.nexus-member-row button[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.nexus-member-row .nexus-member-stop { border-radius: 5px; padding: 6px; }
+.nexus-member[data-state=completed] button:first-child > svg:first-child { color: var(--accent-green); }
+.nexus-member-row .nexus-member-stop:hover, .nexus-member[data-state=error] button:first-child > svg:first-child { color: var(--accent-red); }
+.nexus-member-detail { padding: 2px 18px 12px 38px; }
+.nexus-member-detail p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; line-height: 1.65; }
+.nexus-member-detail p:first-child { color: var(--text-secondary); }
+.nexus-member-detail small { overflow-wrap: anywhere; }

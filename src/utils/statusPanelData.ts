@@ -87,7 +87,16 @@ function deriveTasks(messages: ChatMessage[]): StatusData['tasks'] {
       const toolName = normalizeToolName(block.name);
       const input = asRecord(block.input);
 
-      if (toolName === 'todowrite' && Array.isArray(input.todos)) {
+      if (block.goal && block.agents) {
+        const agents = block.agents;
+        latestTodo = agents.map(agent => ({
+          id: agent.id,
+          content: agent.name + ' · ' + agent.description,
+          status: agent.status === 'completed' ? 'completed'
+            : ['running', 'review'].includes(agent.status) ? 'in_progress' : 'pending',
+          blockedBy: agent.dependsOn?.filter(n => agents[n - 1]?.status !== 'completed').map(String),
+        }));
+      } else if (toolName === 'todowrite' && Array.isArray(input.todos)) {
         latestTodo = input.todos
           .map(normalizeTaskItem)
           .filter((item): item is StatusTaskItem => item !== null);
@@ -158,6 +167,18 @@ function deriveTasks(messages: ChatMessage[]): StatusData['tasks'] {
   };
 }
 
+export function activePlanStep(message?: ChatMessage) {
+  if (message?.role !== 'assistant' || !message.isStreaming) return;
+  for (let index = message.content.length - 1; index >= 0; index--) {
+    const block = message.content[index];
+    if (block.type !== 'tool_use' || !block.goal) continue;
+    if (block.goal.state === 'evaluating') return '核对验收结果';
+    break;
+  }
+  const task = deriveTasks([message])?.items?.find(item => typeof item !== 'string' && item.status === 'in_progress');
+  return typeof task === 'object' ? task.content : undefined;
+}
+
 function fileNameFromPath(filePath: string) {
   return filePath.split(/[\\/]/).filter(Boolean).pop() || filePath;
 }
@@ -189,7 +210,7 @@ function deriveFileChanges(
 
       const input = asRecord(normalizeToolInput(block.name, block.input));
       const path = extractFilePath(input);
-      if (!path || processedFileSet.has(path)) return;
+      if (!path || (block.change ? block.change.state !== 'pending' : processedFileSet.has(path))) return;
       const oldString = asText(input.old_string);
       const newString = asText(input.new_string);
       const diff = computeDiffStats(oldString, newString);
@@ -232,6 +253,10 @@ function deriveSubagents(messages: ChatMessage[]): SubAgentInfo[] {
     if (message.role !== 'assistant') return;
     const messageIndex = lastUserIndex + 1 + offset;
     message.content.forEach(block => {
+      if (block.type === 'tool_use' && block.name === 'delegate_tasks' && block.agents) {
+        agents.push(...block.agents);
+        return;
+      }
       if (block.type !== 'tool_use' || !isToolName(block.name, AGENT_TOOL_NAMES)) return;
       const result = findToolResultForBlock(messages, messageIndex, block.id);
       const input = asRecord(block.input);

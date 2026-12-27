@@ -1,0 +1,62 @@
+.nexus-proxy,
+.nexus-proxy button {
+  display: flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.nexus-proxy {
+  flex: none;
+  border-radius: 8px;
+}
+
+.nexus-proxy button {
+  background: transparent;
+  height: 29px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 7px;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nexus-proxy .nexus-proxy-toggle { padding-left: 7px; }
+.nexus-proxy .nexus-proxy-toggle svg { color: var(--accent-orange); }
+.nexus-proxy button:hover { background: var(--bg-hover); }
+.nexus-proxy button:disabled { cursor: wait; opacity: .65; }
+.nexus-proxy button:focus-visible { outline: 2px solid var(--accent-blue); }
+
+.nexus-proxy-track {
+  display: inline-flex;
+  align-items: center;
+  width: 24px;
+  height: 14px;
+  background: var(--text-tertiary);
+  border-radius: 10px;
+}
+
+.nexus-proxy-track::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 140ms;
+}
+
+.nexus-proxy[data-enabled=true] .nexus-proxy-track { background: var(--accent-blue); }
+.nexus-proxy[data-enabled=true] .nexus-proxy-track::before { transform: translateX(10px); }
+.button-area .nexus-proxy[data-enabled=true] { background: color-mix(in srgb, var(--accent-blue) 11%, transparent); }
+.button-area .nexus-proxy[data-enabled=true] button { color: var(--accent-blue); }
+.nexus-proxy.setting-group { gap: 12px; }
+.nexus-proxy.setting-group .nexus-proxy-edit {
+  border: 1px solid var(--border-color);
+  padding: 0 10px;
+}
+.nexus-proxy-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nexus-proxy-detail strong { color: var(--text-primary); font-size: 14px; font-weight: 500; }
+.nexus-proxy-dialog form > label + p { margin: -7px 0 0; font-size: 12px; }
+.nexus-proxy-dialog input[type=checkbox] { accent-color: var(--accent-blue); }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getWindowPreferences, getWorkspace, setWindowPreferences } from '../../utils/desktopBridgeApi';
 import { CLAUDE_MODELS } from '../../utils/modelResolution';
 import AppUpdateSection from './AppUpdateSection';
+import NexusProxyControl from '../NexusProxyControl';
 
 type WindowCloseBehavior = 'minimize-to-tray' | 'exit';
 
@@ -34,21 +35,24 @@ export default function BasicConfigSection() {
   };
 
   return (
-    <div className="settings-section-content">
+    <div className="settings-section-content basic-settings">
       <h3>{t('settings.sections.basic')}</h3>
       
       <div className="setting-group">
-        <label>{t('settings.basic.workDir')}</label>
-        <input 
-          type="text" 
+        <label htmlFor="basic-workdir">{t('settings.basic.workDir')}</label>
+        <input
+          id="basic-workdir"
+          type="text"
           value={workspace}
-          readOnly 
+          title={workspace}
+          readOnly
         />
       </div>
 
       <div className="setting-group">
-        <label>{t('settings.basic.defaultModel')}</label>
+        <label htmlFor="basic-model">{t('settings.basic.defaultModel')}</label>
         <select
+          id="basic-model"
           value={model}
           onChange={event => {
             const nextModel = event.target.value;
@@ -63,9 +67,10 @@ export default function BasicConfigSection() {
       </div>
 
       <div className="setting-group">
-        <label>{t('settings.basic.language')}</label>
-        <select 
-          value={i18n.language} 
+        <label htmlFor="basic-language">{t('settings.basic.language')}</label>
+        <select
+          id="basic-language"
+          value={i18n.language}
           onChange={(e) => handleLanguageChange(e.target.value)}
         >
           <option value="zh">中文</option>
@@ -89,6 +94,8 @@ export default function BasicConfigSection() {
         </select>
         <p className="setting-help">{t('settings.basic.closeBehaviorDescription')}</p>
       </div>
+
+      <NexusProxyControl inSettings />
 
       <AppUpdateSection />
     </div>

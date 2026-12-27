@@ -135,11 +135,14 @@ export function applyStreamEventToBlocks(state, event) {
     let block = null;
     if (source.type === 'text') block = { type: 'text', text: '' };
     if (source.type === 'thinking') block = { type: 'thinking', thinking: '' };
+    if (source.type === 'compact_summary') block = { ...source };
     if (source.type === 'tool_use') {
       block = {
         type: 'tool_use',
         id: source.id || '',
         name: source.name || '',
+        ...(source.retryOf && { retryOf: source.retryOf }),
+        ...(source.goal && { goal: source.goal }),
         input: {},
       };
     }
@@ -157,11 +160,23 @@ export function applyStreamEventToBlocks(state, event) {
     if (!block) return state.blocks;
 
     const delta = event.delta || {};
+    if (delta.type === 'goal_delta' && block.type === 'tool_use' && block.name === 'delegate_tasks'
+        && block.id === delta.tool_use_id && block.goal?.round === delta.goal?.round) {
+      block.goal = delta.goal;
+    }
+    if (delta.type === 'agents_delta' && block.type === 'tool_use' && block.name === 'delegate_tasks'
+        && block.id === delta.tool_use_id && Array.isArray(delta.agents)) {
+      block.agents = delta.agents;
+    }
     if (delta.type === 'text_delta' && block.type === 'text') {
       block.text += normalizeStreamDelta(state, 'text', event.index, delta.text || '');
     }
     if (delta.type === 'thinking_delta' && block.type === 'thinking') {
       block.thinking += normalizeStreamDelta(state, 'thinking', event.index, delta.thinking || '');
+    }
+    if (delta.type === 'tool_output_delta' && block.type === 'tool_use' && block.name === 'shell_command'
+        && block.id === delta.tool_use_id && typeof delta.text === 'string') {
+      block._output = ((block._output || '') + delta.text).slice(-24_000);
     }
     if (delta.type === 'input_json_delta' && block.type === 'tool_use') {
       const current = state.partialToolInputs.get(blockIndex) || '';

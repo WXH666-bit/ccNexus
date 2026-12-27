@@ -57,12 +57,14 @@ export function extractPromptEnhancementText(events) {
 
 export function createPromptEnhancementService({
   query,
+  generate,
+  connection,
   localConfig,
   workspaceFiles,
   usageStore,
 } = {}) {
-  if (typeof query !== 'function') throw new Error('Prompt enhancement query function is required');
-  if (!localConfig || typeof localConfig.getProviders !== 'function') {
+  if (!generate && typeof query !== 'function') throw new Error('Prompt enhancement query function is required');
+  if (!generate && (!localConfig || typeof localConfig.getProviders !== 'function')) {
     throw new Error('Prompt enhancement localConfig.getProviders is required');
   }
   if (!workspaceFiles || typeof workspaceFiles.getWorkspace !== 'function') {
@@ -136,6 +138,17 @@ export function createPromptEnhancementService({
     const events = [];
 
     try {
+      if (generate) {
+        const access = await connection.resolve();
+        if (active.cancelled) throw createCancelledError();
+        const result = await generate({
+          ...access, tools: [], signal: active.abortController.signal, onText() {},
+          messages: [{ role: 'user', content: buildPromptEnhancementInput({ text: normalizedText, localResult }) }],
+        });
+        if (active.cancelled || workspaceFiles.getWorkspace().cwd !== cwd) throw createCancelledError();
+        if (!result.assistant.content?.trim() || result.assistant.tool_calls?.length) throw new Error('模型未返回有效的提示词');
+        return { requestId: normalizedRequestId, text: result.assistant.content.trim(), model: access.model, usage: result.usage };
+      }
       const { currentEnv, providerMode } = await localConfig.getProviders();
       const queryEnv = { ...process.env, ...(currentEnv || {}) };
       const options = buildPromptEnhancementQueryOptions({

@@ -71,7 +71,107 @@ interface WebResearchContentArgs {
   mode?: 'readable' | 'raw';
 }
 
+interface NexusModelProxy {
+  address: string;
+  enabled: boolean;
+}
+
+interface NexusConnection {
+  model: string;
+  roleModels?: Partial<Record<'explorer' | 'reviewer' | 'developer' | 'tester', string>>;
+  configured: boolean;
+}
+
+interface NexusMemoryCard {
+  kind: 'project' | 'lesson' | 'task' | 'workflow';
+  scope: 'local' | 'main' | 'team';
+  title: string;
+  text: string;
+  done: boolean;
+}
+
+interface StoredMemoryCard extends NexusMemoryCard {
+  id: string;
+  version: number;
+  updatedAt: number;
+}
+
+interface UnfinishedSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  openTasks: string[];
+}
+
+interface NexusReflection {
+  id: string;
+  createdAt: number;
+  sessionId: string;
+  sessionTitle: string;
+  title: string;
+  text: string;
+  kind: 'workflow' | 'lesson';
+  result: 'verified' | 'recovered' | 'blocked';
+  modelSuggested: boolean;
+  evidence: string[];
+}
+
+interface NexusFeatureValues {
+  autoPlan: boolean;
+  autoDelegate: boolean;
+  retryBusy: boolean;
+  autoSummary: boolean;
+  recallMemory: boolean;
+  trackUsage: boolean;
+  rememberOpenWork: boolean;
+  evolution: boolean;
+  learnSuccess: boolean;
+  learnFailure: boolean;
+}
+
+interface NexusFeatureSnapshot {
+  workspaceId: string;
+  projectName: string;
+  values: NexusFeatureValues;
+  warning?: string;
+}
+
+interface NexusMemory {
+  features: NexusFeatureValues;
+  evolution: {
+    pending: NexusReflection[];
+    usage: Record<string, { version: number; turns: number; completed: number; paused: number }>;
+  };
+  warning?: string;
+  libraryWarning?: string;
+  cards: StoredMemoryCard[];
+  unfinished: UnfinishedSession[];
+  workspaceId: string;
+  projectName: string;
+  text: string;
+  enabled: boolean;
+}
+
 interface CcNexusDesktopApi {
+  getNexusChanges: () => Promise<{
+    workspaceId: string;
+    projectName: string;
+    truncated: boolean;
+    files: { path: string; index: string; worktree: string }[];
+  }>;
+  getNexusDiff: (input: { workspaceId: string; filePath: string; staged: boolean }) => Promise<string>;
+  getNexusMemory: () => Promise<NexusMemory>;
+  getNexusFeatures: () => Promise<NexusFeatureSnapshot>;
+  saveNexusFeatures: (input: { workspaceId: string; changes?: Partial<NexusFeatureValues>; reset?: boolean }) => Promise<NexusFeatureSnapshot>;
+  reviewNexusReflection: (input: { workspaceId: string; sessionId: string; id: string;
+    action: 'approve' | 'dismiss'; card?: NexusMemoryCard }) => Promise<{ workspaceId: string; persisted: boolean }>;
+  saveNexusMemory: (memory: Pick<NexusMemory, 'workspaceId' | 'text' | 'enabled'>) => Promise<Pick<NexusMemory, 'workspaceId' | 'text' | 'enabled'>>;
+  editNexusMemoryCard: (input: { workspaceId: string; action: 'create' | 'update' | 'delete';
+    id?: string; version?: number; card?: NexusMemoryCard }) => Promise<Pick<NexusMemory, 'workspaceId' | 'cards'>>;
+  getNexusConnection: () => Promise<NexusConnection>;
+  getNexusModelProxy: () => Promise<NexusModelProxy>;
+  saveNexusModelProxy: (settings: NexusModelProxy) => Promise<NexusModelProxy>;
+  saveNexusConnection: (args: { model: string; roleModels?: NexusConnection['roleModels']; apiKey?: string; clearKey?: boolean }) => Promise<NexusConnection>;
   getRuntimeInfo: () => Promise<{
     appName: string;
     appVersion: string;
@@ -159,7 +259,7 @@ interface CcNexusDesktopApi {
     provider?: { id: string; name: string; [key: string]: unknown };
     providerMode?: string;
   }>;
-  getAgents: () => Promise<{ agents: unknown[]; selectedAgentId?: string | null }>;
+  getAgents: (managedOnly?: boolean) => Promise<{ agents: unknown[]; selectedAgentId?: string | null }>;
   getAgent: (name: string) => Promise<unknown>;
   saveAgent: (agent: { id?: string; name: string; prompt: string; description?: string }) => Promise<unknown>;
   deleteAgent: (id: string) => Promise<unknown>;
@@ -179,7 +279,7 @@ interface CcNexusDesktopApi {
   toggleSkill: (skill: { name: string; scope: 'global' | 'local'; enabled: boolean }) => Promise<unknown>;
   openSkill: (skill: { path: string }) => Promise<unknown>;
   getCommands: () => Promise<{ commands: unknown[] }>;
-  getPrompts: () => Promise<{ prompts: unknown[] }>;
+  getPrompts: (managedOnly?: boolean) => Promise<{ prompts: unknown[] }>;
   savePrompt: (prompt: { name: string; content: string }) => Promise<unknown>;
   deletePrompt: (name: string) => Promise<unknown>;
   getSessions: () => Promise<{ type: 'session_list'; sessions: unknown[]; deletedSessionIds?: string[] }>;
@@ -199,6 +299,7 @@ interface CcNexusDesktopApi {
   getProcesses: () => Promise<unknown>;
   getUsageStatistics: (args?: { scope?: 'current' | 'all'; dateRange?: 'today' | '7d' | '30d' | 'all' }) => Promise<unknown>;
   getContextUsage: (args?: {
+    engine?: 'nexus' | 'claude';
     sessionId?: string | null;
     model?: string;
     mode?: 'default' | 'plan' | 'acceptEdits' | 'auto' | 'bypassPermissions';

@@ -52,6 +52,9 @@ interface FileOpenRequest {
 }
 
 interface FileExplorerProps {
+  onProjectName?: (name: string) => void;
+  /** Workspace-relative paths mapped to whether the file was removed. */
+  changedFiles?: ReadonlyMap<string, boolean>;
   onWorkspaceChange?: (workspace: WorkspaceChange) => void;
   openFileRequest?: FileOpenRequest | null;
   showEditor?: boolean;
@@ -649,7 +652,9 @@ export function FileContentPanel({ editor }: { editor: FileEditorState | null })
 }
 
 export default function FileExplorer({
+  changedFiles,
   onWorkspaceChange,
+  onProjectName,
   openFileRequest,
   showEditor = true,
   onEditorStateChange,
@@ -660,6 +665,9 @@ export default function FileExplorer({
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['.']));
   const [rootName, setRootName] = useState('Project');
   const [cwd, setCwd] = useState('');
+  useEffect(() => {
+    if (cwd) onProjectName?.(rootName);
+  }, [cwd, rootName, onProjectName]);
   const [treeError, setTreeError] = useState('');
   const [loadingTree, setLoadingTree] = useState(false);
 
@@ -674,6 +682,9 @@ export default function FileExplorer({
   const [notice, setNotice] = useState('');
   const lastOpenRequestRef = useRef(0);
   const fileReadRequestRef = useRef(0);
+  const treeRequestRef = useRef(0);
+  const lastChanges = useRef(changedFiles);
+  const externalChange = useRef(false);
 
   const setExplorerCollapsed = useCallback((next: boolean) => {
     setCollapsed(next);
@@ -681,6 +692,7 @@ export default function FileExplorer({
   }, []);
 
   const loadTree = useCallback(async () => {
+    const request = ++treeRequestRef.current;
     setLoadingTree(true);
     setTreeError('');
     try {
@@ -692,19 +704,20 @@ export default function FileExplorer({
         showDotfiles: true,
         maxItems: 10000,
       }) as TreeResponse;
+      if (request !== treeRequestRef.current) return;
       setTree(data.tree || []);
       setRootName(data.rootName || 'Project');
       setCwd(data.cwd || '');
     } catch (err) {
-      setTreeError(err instanceof Error ? err.message : 'Failed to load files');
+      if (request === treeRequestRef.current) setTreeError(err instanceof Error ? err.message : 'Failed to load files');
     } finally {
-      setLoadingTree(false);
+      if (request === treeRequestRef.current) setLoadingTree(false);
     }
   }, []);
 
   useEffect(() => {
     void loadTree();
-  }, [loadTree]);
+  }, [loadTree, changedFiles]);
 
   const openProject = useCallback(async () => {
     if (dirty && !window.confirm('当前文件有未保存修改，确定切换项目吗？')) return;
@@ -745,9 +758,10 @@ export default function FileExplorer({
     });
   }, []);
 
-  const openFile = useCallback(async (node: FileNode) => {
+  const openFile = useCallback(async (node: FileNode, refresh = false) => {
     if (dirty && !window.confirm('当前文件有未保存修改，确定切换文件吗？')) return;
     const readRequestId = ++fileReadRequestRef.current;
+    externalChange.current = false;
 
     setSelectedFile(node);
     setFileError('');
@@ -757,7 +771,7 @@ export default function FileExplorer({
     setDraft('');
     setDirty(false);
     setLoadingFile(true);
-    onFileSelected?.(node.path);
+    if (!refresh) onFileSelected?.(node.path);
 
     try {
       const desktopApi = window.ccNexusDesktop;
@@ -810,6 +824,7 @@ export default function FileExplorer({
 
   const saveFile = useCallback(async () => {
     if (!selectedFile || !dirty || saving) return;
+    if (externalChange.current && !window.confirm('Agent 已修改此文件，确定用当前草稿覆盖磁盘内容吗？')) return;
     setSaving(true);
     setFileError('');
     setNotice('');
@@ -817,6 +832,7 @@ export default function FileExplorer({
       const desktopApi = window.ccNexusDesktop;
       if (!desktopApi?.saveFile) throw new Error('ccNexus desktop bridge is unavailable');
       await desktopApi.saveFile({ path: selectedFile.path, content: draft });
+      externalChange.current = false;
       setLoadedContent(draft);
       setDirty(false);
       setNotice('已保存');
@@ -840,6 +856,20 @@ export default function FileExplorer({
     setFileError('');
     setNotice('');
   }, [dirty]);
+
+  useEffect(() => {
+    if (lastChanges.current === changedFiles) return;
+    lastChanges.current = changedFiles;
+    if (!selectedFile || !changedFiles?.has(selectedFile.path)) return;
+    if (dirty || saving) {
+      externalChange.current = true;
+      setNotice('Agent 已更改磁盘文件，当前草稿已保留');
+    } else if (changedFiles.get(selectedFile.path)) {
+      closeFile();
+    } else {
+      void openFile(selectedFile, true);
+    }
+  }, [changedFiles, closeFile, dirty, openFile, saving, selectedFile]);
 
   const editorState = useMemo<FileEditorState>(() => ({
     selectedFile,
@@ -881,7 +911,7 @@ export default function FileExplorer({
       <div className="file-explorer-header">
         <div className="file-explorer-title">
           <Folder size={17} />
-          <div className="file-explorer-title-text">
+          <div className="file-explorer-title-text" title={cwd}>
             <strong>{rootName}</strong>
             {cwd && <span>{cwd}</span>}
           </div>

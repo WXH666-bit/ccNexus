@@ -129,6 +129,14 @@ test('appearance background is rendered by the whole app shell', () => {
   assert.doesNotMatch(css, /\.chat-main::before/);
 });
 
+test('glass surfaces leave the default window colors, user wallpaper and original logo intact', () => {
+  const css = read('src/liquid.css');
+  assert.match(read('src/main.tsx'), /import '\.\/liquid\.css'/);
+  assert.doesNotMatch(css, /--(?:bg-primary|bg-chat-image|chat-bg-image-opacity)\s*:/);
+  assert.doesNotMatch(css, /\.app-root[^{]*\{[^}]*(?:background|opacity|filter)\s*[-:]/);
+  assert.doesNotMatch(css, /\.(?:logo-icon|welcome-brand-logo|window-title-logo)[^{]*\{[^}]*(?:background|mix-blend-mode|filter)\s*[-:]/);
+});
+
 test('light theme defines readable state colors and background contrast guards', () => {
   const css = read('src/index.css');
   const lightTheme = css.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';

@@ -1,14 +1,13 @@
 {
   "name": "ccnexus",
-  "version": "2.4.7",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "main": "desktop/main.js",
-  "description": "Self-hosted Claude Code visual client — chat-based UI with diff view, file tree, and session management",
+  "description": "Desktop coding assistant with native Nexus agents, task delegation and workspace tools",
   "scripts": {
     "desktop:dev": "concurrently -n renderer,desktop -c green,magenta \"vite --port 5000 --host 127.0.0.1\" \"electron desktop/main.js\"",
     "desktop:host": "electron desktop/main.js",
-    "desktop:daemon": "node desktop/daemon/ccnexus-daemon.js",
     "desktop:pack": "npm run build && electron-builder --dir",
     "desktop:dist": "npm run build && electron-builder",
     "build": "vite build",
@@ -16,7 +15,6 @@
     "desktop:run": "electron desktop/main.js"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.218",
     "concurrently": "^9.0.0",
     "diff": "^8.0.3",
     "diff2html": "^3.4.48",
@@ -27,7 +25,8 @@
     "marked": "^18.0.7",
     "mermaid": "^11.16.1",
     "react-i18next": "^17.0.11",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.2",
+    "undici": "7.29.0"
   },
   "devDependencies": {
     "@types/diff": "^6.0.0",
@@ -49,6 +48,8 @@
     "files": [
       "dist/**",
       "desktop/**",
+      "!desktop/daemon/**",
+      "!node_modules/@anthropic-ai/**",
       "server/assistantTurn.js",
       "server/claudeMcp.js",
       "server/claudeRequestContext.js",
@@ -66,9 +67,6 @@
       "src/utils/modelResolution.js",
       "src/utils/streamDeltaNormalizer.js",
       "package.json"
-    ],
-    "asarUnpack": [
-      "node_modules/@anthropic-ai/claude-agent-sdk-*/**"
     ],
     "directories": {
       "output": "release"

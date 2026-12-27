@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, RotateCcw } from 'lucide-react';
+import { BookPlus, Check, Copy, RotateCcw } from 'lucide-react';
 import type { ChatMessage, ContentBlock, ImageBlock, SubAgentInfo, ToolResultBlock, ToolUseBlock } from '../types';
 import EditToolBlock from './toolBlocks/EditToolBlock';
 import BashToolBlock from './toolBlocks/BashToolBlock';
@@ -7,6 +7,7 @@ import ReadToolBlock from './toolBlocks/ReadToolBlock';
 import GenericToolBlock from './toolBlocks/GenericToolBlock';
 import TaskBlock from './toolBlocks/TaskBlock';
 import AgentGroupBlock from './toolBlocks/AgentGroupBlock';
+import NexusTeamBlock from './toolBlocks/NexusTeamBlock';
 import ToolGroupBlock from './toolBlocks/ToolGroupBlock';
 import AskUserQuestionCard from './AskUserQuestionCard';
 import CollapsibleBlock from './CollapsibleBlock';
@@ -30,6 +31,11 @@ interface SearchHighlight {
 }
 
 interface MessageItemProps {
+  onStopAgent?: (agent: SubAgentInfo) => void;
+  onRetryTeam?: (id: string) => void;
+  onOpenTeam?: (id: string) => void;
+  onRemember?: (text: string) => void;
+  retriedTeams?: ReadonlySet<string>;
   message: ChatMessage;
   messageIndex?: number;
   isLast?: boolean;
@@ -109,7 +115,8 @@ function CompactSummary({ block }: { block: Extract<ContentBlock, { type: 'compa
   const meta = block.metadata;
   const stats = [
     meta?.trigger,
-    typeof meta?.messagesSummarized === 'number' ? `${meta.messagesSummarized} messages` : '',
+    meta?.invalidated ? '撤销后已失效' : '',
+    typeof meta?.messagesSummarized === 'number' ? `${meta.messagesSummarized} 条消息` : '',
     typeof meta?.preTokens === 'number' && typeof meta?.postTokens === 'number'
       ? `${meta.preTokens} -> ${meta.postTokens} tokens`
       : '',
@@ -136,6 +143,11 @@ function agentInfoFromBlock(block: ToolUseBlock, status: SubAgentInfo['status'])
 
 export default function MessageItem({
   message,
+  onStopAgent,
+  onRetryTeam,
+  onOpenTeam,
+  onRemember,
+  retriedTeams,
   messageIndex = 0,
   isLast = false,
   searchHighlight,
@@ -311,6 +323,11 @@ export default function MessageItem({
           if (block.type === 'tool_result') return null;
 
           if (block.type === 'tool_use') {
+            if (block.name === 'delegate_tasks' && block.agents) {
+              return <NexusTeamBlock key={block.id} goal={block.goal} agents={block.agents} onStop={isMessageStreaming ? onStopAgent : undefined}
+                onOpen={onOpenTeam ? () => onOpenTeam(block.id) : undefined}
+                onRetry={!block.goal && onRetryTeam && !retriedTeams?.has(block.id) ? () => onRetryTeam(block.id) : undefined} />;
+            }
             return <ToolCard key={idx} block={block} result={getResult(block.id)} isStreaming={isMessageStreaming} />;
           }
 
@@ -366,6 +383,10 @@ export default function MessageItem({
         })}
         {message.isStreaming && <span className="streaming-cursor">▌</span>}
       </div>
+      {onRemember && !message.isStreaming && message.content.some(b => b.type === 'text' && b.text.trim()) && (
+        <button type="button" className="copy-btn nexus-remember" title="存为记忆" aria-label="存为记忆"
+          onClick={() => onRemember(textFromMessage(message).trim())}><BookPlus size={15} /></button>
+      )}
       <button className="copy-btn copy-msg-btn" onClick={() => {
         const text = textFromMessage(message);
         navigator.clipboard.writeText(text);

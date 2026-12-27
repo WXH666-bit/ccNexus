@@ -47,7 +47,7 @@ export default function AgentSection() {
     setLoading(true);
     setError('');
     try {
-      const result = await getAgents();
+      const result = await getAgents(true);
       setAgents(Array.isArray(result.agents) ? result.agents as Agent[] : []);
       setSelectedAgentId(result.selectedAgentId || null);
     } catch (loadError) {
@@ -64,6 +64,7 @@ export default function AgentSection() {
 
   const handleSave = async (value: AgentEditorValue) => {
     await saveAgent(value);
+    window.dispatchEvent(new Event('ccnexus:agents-changed'));
     setEditor(null);
     await loadAgents();
   };
@@ -72,6 +73,7 @@ export default function AgentSection() {
     const nextId = agent.id === selectedAgentId ? null : agent.id;
     try {
       await setSelectedAgent(nextId);
+      window.dispatchEvent(new Event('ccnexus:agents-changed'));
       setSelectedAgentId(nextId);
     } catch (selectError) {
       setError(selectError instanceof Error ? selectError.message : String(selectError));
@@ -82,6 +84,7 @@ export default function AgentSection() {
     if (!window.confirm(t('settings.agents.deleteConfirm', '确定删除这个 ccNexus 智能体吗？'))) return;
     try {
       await deleteAgent(agent.id);
+      window.dispatchEvent(new Event('ccnexus:agents-changed'));
       await loadAgents();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : String(deleteError));
@@ -119,6 +122,7 @@ export default function AgentSection() {
         strategy: importStrategy,
       });
       await loadAgents();
+      window.dispatchEvent(new Event('ccnexus:agents-changed'));
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : String(importError));
     }

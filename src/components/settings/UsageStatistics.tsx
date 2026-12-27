@@ -303,7 +303,7 @@ export default function UsageStatistics() {
       <div className="settings-section-heading-row">
         <div>
           <h3>{t('settings.usage.title')}</h3>
-          <p className="settings-desc">{t('settings.usage.desc')} 按 ccgui 方式读取真实 assistant usage，并按内层 message.id 去重。</p>
+          <p className="settings-desc">{t('settings.usage.desc')} 此处统计 Claude Code 用量。Nexus 会话可输入 /context 查看模型用量。</p>
         </div>
         <button className="icon-button" onClick={() => void loadStatistics()} disabled={loading} title="刷新">
           <RefreshIcon size={16} spinning={loading} />

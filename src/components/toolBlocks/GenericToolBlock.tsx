@@ -70,6 +70,8 @@ function getToolDisplayName(name: string): string {
     return '写入文件';
   }
   if (normalizedName === 'apply_patch') return '应用补丁';
+  if (normalizedName === 'gitstatus') return 'Git 变更';
+  if (normalizedName === 'gitdiff') return 'Git 差异';
   return name;
 }
 

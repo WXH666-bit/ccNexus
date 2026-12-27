@@ -1,9 +1,10 @@
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, Plus, PlusSquare, History, Settings, ChevronLeft, Pencil, Check, X, ChevronDown, ChevronUp, RotateCcw, FolderPlus } from 'lucide-react';
+import { Search, Plus, PlusSquare, History, Settings, ChevronLeft, ChevronRight, Pencil, Check, X, ChevronDown, ChevronUp, RotateCcw, FolderPlus, FolderOpen } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import type { SearchResult } from '../types';
 
 interface ChatHeaderProps {
+  projectName?: string;
   sessionTitle: string;
   onNewSession: () => void;
   onRenameSession: (title: string) => void;
@@ -19,7 +20,7 @@ interface ChatHeaderProps {
 }
 
 export default function ChatHeader({ 
-  sessionTitle, onNewSession, onRenameSession,
+  sessionTitle, projectName, onNewSession, onRenameSession,
   searchQuery, onSearchChange, searchResults, currentSearchIdx,
   onSearchNext, onSearchPrev, onRewind, onOpenProject, onOpenHistory
 }: ChatHeaderProps) {
@@ -66,6 +67,14 @@ export default function ChatHeader({
             <ChevronLeft size={18} />
           </button>
         )}
+        {projectName && !searchOpen && !editing && (
+          <div className="chat-project-crumb">
+            <button type="button" title="切换项目" onClick={onOpenProject}>
+              <FolderOpen size={16} /><span>{projectName}</span>
+            </button>
+            <ChevronRight size={13} />
+          </div>
+        )}
         {editing ? (
           <div className="title-edit">
             <input
@@ -79,10 +88,10 @@ export default function ChatHeader({
             <button className="header-btn icon-sm" onClick={() => setEditing(false)} title="取消"><X size={14} /></button>
           </div>
         ) : (
-          <button type="button" className="session-title" onClick={startEdit} title="点击编辑标题">
-            {sessionTitle || '新会话'}
+          sessionTitle ? <button type="button" className="session-title" onClick={startEdit} title="点击编辑标题">
+            <span>{sessionTitle}</span>
             <Pencil size={12} className="title-edit-icon" />
-          </button>
+          </button> : <span className="session-title new-session-title">新任务</span>
         )}
       </div>
       

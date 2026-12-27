@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types';
+import type { ChatMessage, SubAgentInfo } from '../types';
 import type { QueuedChatMessage } from '../utils/abortWindowState.js';
 import MessageItem from './MessageItem';
 import { findToolResultForBlock } from '../utils/toolRendering.js';
@@ -13,6 +13,10 @@ interface SearchHighlight {
 }
 
 interface MessageListProps {
+  onStopAgent?: (agent: SubAgentInfo) => void;
+  onRetryTeam?: (id: string) => void;
+  onOpenTeam?: (id: string) => void;
+  onRemember?: (text: string) => void;
   messages: ChatMessage[];
   isStreaming: boolean;
   queuedMessages?: QueuedChatMessage[];
@@ -20,11 +24,19 @@ interface MessageListProps {
   onRewind?: (messageId: string) => void;
 }
 
-export default function MessageList({ messages, isStreaming, queuedMessages = [], searchHighlight, onRewind }: MessageListProps) {
+export default function MessageList({ messages, isStreaming, queuedMessages = [], searchHighlight, onRewind, onStopAgent, onRetryTeam, onOpenTeam, onRemember }: MessageListProps) {
   const { containerRef, bottomRef, autoScroll, scrollToBottom } = useScrollBehavior({
     contentVersion: `${messages.length}:${queuedMessages.length}`,
     streamingActive: isStreaming,
   });
+  const retried = new Set<string>();
+  if (onRetryTeam) {
+    for (const message of messages) {
+      for (const block of message.content) {
+        if (block.type === 'tool_use' && block.retryOf) retried.add(block.retryOf);
+      }
+    }
+  }
 
   return (
     <div className="message-list-shell">
@@ -38,6 +50,11 @@ export default function MessageList({ messages, isStreaming, queuedMessages = []
               isLast={idx === messages.length - 1}
               searchHighlight={searchHighlight}
               onRewind={onRewind}
+              onStopAgent={onStopAgent}
+              onRetryTeam={onRetryTeam}
+              onOpenTeam={onOpenTeam}
+              onRemember={onRemember}
+              retriedTeams={retried}
               findToolResult={(toolId, messageIndex) => findToolResultForBlock(messages, messageIndex, toolId)}
             />
           ))}

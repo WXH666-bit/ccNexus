@@ -6,6 +6,7 @@ import {
   Menu,
   nativeImage,
   net,
+  safeStorage,
   session,
   shell,
   Tray,
@@ -17,6 +18,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktopRuntime } from './runtime/index.js';
 import { createDesktopChatController } from './runtime/chatController.js';
+import { createNexusAgent } from './agent/controller.js';
+import { createNexusConnection } from './agent/connection.js';
+import { complete } from './agent/completions.js';
 import { createDesktopSessionController } from './runtime/sessionController.js';
 import { createAppUpdater } from './update/appUpdater.js';
 import { configureUpdaterNetwork } from './update/updateNetwork.js';
@@ -51,7 +55,7 @@ const FALLBACK_TRAY_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAA
 
 const runtime = createDesktopRuntime({
   cwd: process.cwd(),
-  provider: 'claude',
+  provider: 'nexus',
 });
 const workspaceFiles = new WorkspaceFileService({ cwd: process.cwd(), stateFile: desktopStateFile });
 const appearancePreferences = new AppearancePreferences({
@@ -66,11 +70,11 @@ const webResearch = createWebResearchService({
   fetch: (input, init) => net.fetch(input, { ...init, bypassCustomProtocolHandlers: true }),
 });
 const promptEnhancementUsageStore = createPromptEnhancementUsageStore({ homeDir: desktopHomeDir });
+const nexusConnection = createNexusConnection(appDataDirectory, safeStorage);
 const promptEnhancementService = createPromptEnhancementService({
-  query: async (args) => await runtime.queryClaudeDisposable(args),
-  localConfig,
+  generate: complete,
+  connection: nexusConnection,
   workspaceFiles,
-  usageStore: promptEnhancementUsageStore,
 });
 const desktopSessions = new DesktopSessionService({
   homeDir: desktopHomeDir,
@@ -80,8 +84,10 @@ const desktopSessions = new DesktopSessionService({
 const sessionController = createDesktopSessionController({
   sessions: desktopSessions,
 });
+const nexus = createNexusAgent({ sessions: desktopSessions, workspaceFiles, localConfig, connection: nexusConnection });
 const chatController = createDesktopChatController({
   runtime,
+  nexus,
   sessions: desktopSessions,
   localConfig,
   workspaceFiles,
@@ -242,15 +248,6 @@ async function switchWorkspace(nextPath) {
   return workspace;
 }
 
-async function refreshWebResearchEnvironment() {
-  try {
-    const providers = await localConfig.getProviders();
-    webResearch.env = { ...process.env, ...(providers.currentEnv || {}) };
-  } catch {
-    webResearch.env = process.env;
-  }
-}
-
 function normalizeWebResearchActivity(activity = {}) {
   const success = activity.status === 'success';
   return {
@@ -397,6 +394,68 @@ ipcMain.handle('desktop:scan-files', async (_event, args = {}) => workspaceFiles
 
 ipcMain.handle('desktop:get-providers', async () => localConfig.getProviders());
 
+ipcMain.handle('desktop:nexus-connection', () => nexusConnection.info());
+ipcMain.handle('desktop:nexus-model-proxy', (event, settings) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口管理模型代理');
+  }
+  return settings === undefined ? nexusConnection.proxy.read() : nexusConnection.proxy.save(settings);
+});
+ipcMain.handle('desktop:nexus-git', (event, input) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口审查项目变更');
+  }
+  return nexus.reviewGit(input);
+});
+ipcMain.handle('desktop:nexus-features', async (event, change) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口管理 Nexus 功能');
+  }
+  const store = desktopSessions.nexus;
+  const snapshot = change === undefined ? await store.features.read() : await store.features.save(change);
+  if (store !== desktopSessions.nexus) throw new Error('工作区已切换，请重新打开功能设置');
+  return snapshot;
+});
+ipcMain.handle('desktop:nexus-memory', async (event) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口读取项目记忆');
+  }
+  const store = desktopSessions.nexus;
+  const memory = await store.memoryOverview();
+  if (store !== desktopSessions.nexus) throw new Error('工作区已切换');
+  return memory;
+});
+ipcMain.handle('desktop:review-nexus-reflection', async (event, input) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口审查项目复盘');
+  }
+  const store = desktopSessions.nexus;
+  const result = await store.reviewReflection(input);
+  if (store !== desktopSessions.nexus) throw new Error('工作区已切换');
+  return result;
+});
+ipcMain.handle('desktop:edit-nexus-memory-card', async (event, input) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口管理记忆库');
+  }
+  const store = desktopSessions.nexus;
+  const result = await store.library.edit(input);
+  if (store !== desktopSessions.nexus) throw new Error('工作区已切换');
+  return result;
+});
+ipcMain.handle('desktop:save-nexus-memory', (event, input) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口保存项目记忆');
+  }
+  return desktopSessions.nexus.saveMemory(input);
+});
+ipcMain.handle('desktop:save-nexus-connection', (event, args) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('仅允许主窗口配置 Nexus');
+  }
+  return nexusConnection.save(args);
+});
+
 ipcMain.handle('desktop:switch-provider', async (event, args = {}) => {
   const before = await localConfig.getProviders();
   const result = await localConfig.switchProvider(args.providerId);
@@ -414,7 +473,7 @@ ipcMain.handle('desktop:switch-provider', async (event, args = {}) => {
   };
 });
 
-ipcMain.handle('desktop:get-agents', async () => localConfig.listAgents(workspaceFiles.getWorkspace().cwd));
+ipcMain.handle('desktop:get-agents', async (_event, managedOnly) => localConfig.listAgents(workspaceFiles.getWorkspace().cwd, managedOnly === true));
 
 ipcMain.handle('desktop:get-agent', async (_event, args = {}) => localConfig.getAgent(args.name, workspaceFiles.getWorkspace().cwd));
 
@@ -508,7 +567,9 @@ ipcMain.handle('desktop:open-skill', async (_event, args = {}) => {
 
 ipcMain.handle('desktop:get-commands', async () => localConfig.listCommands());
 
-ipcMain.handle('desktop:get-prompts', async () => localConfig.listPrompts());
+ipcMain.handle('desktop:get-prompts', async (_event, managedOnly) => managedOnly === true
+  ? localConfig.listPrompts(true)
+  : localConfig.listPrompts());
 
 ipcMain.handle('desktop:save-prompt', async (_event, args = {}) => localConfig.savePrompt(args));
 
@@ -520,7 +581,10 @@ ipcMain.handle('desktop:get-sessions', async () => desktopSessions.getSessions({
 
 ipcMain.handle('desktop:load-session', async (_event, args = {}) => sessionController.loadSession(args.sessionId));
 
-ipcMain.handle('desktop:load-subagent-history', async (_event, args = {}) => desktopSessions.loadSubagentHistory(args));
+ipcMain.handle('desktop:load-subagent-history', async (event, args = {}) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('仅允许主窗口读取子代理记录');
+  return nexus.history(args);
+});
 
 ipcMain.handle('desktop:rename-session', async (_event, args = {}) => desktopSessions.renameSession(args.sessionId, args.title));
 
@@ -567,7 +631,7 @@ ipcMain.handle('desktop:delete-session', async (_event, args = {}) => {
 
 ipcMain.handle('desktop:get-processes', () => runtime.buildProcessSnapshot());
 ipcMain.handle('desktop:get-usage-statistics', async (_event, args = {}) => desktopSessions.getUsageStatistics(args));
-ipcMain.handle('desktop:get-context-usage', async (_event, args = {}) => chatController.getContextUsage(args));
+ipcMain.handle('desktop:get-context-usage', async (_event, args = {}) => chatController.getContextUsage({ ...args, engine: 'nexus' }));
 ipcMain.handle('desktop:enhance-prompt', async (_event, args = {}) => (
   promptEnhancementService.enhance(args)
 ));
@@ -577,7 +641,6 @@ ipcMain.handle('desktop:cancel-prompt-enhancement', async (_event, args = {}) =>
 }));
 
 ipcMain.handle('desktop:web-research-search', async (_event, args = {}) => {
-  await refreshWebResearchEnvironment();
   const result = await webResearch.search(args);
   const answer = result.answer || result.results.map((item, index) => (
     `[${index + 1}] ${item.snippet || item.title}\n${item.url}`
@@ -616,7 +679,6 @@ ipcMain.handle('desktop:web-research-content', async (_event, args = {}) => {
 });
 
 ipcMain.handle('desktop:web-research-state', async () => {
-  await refreshWebResearchEnvironment();
   return normalizeWebResearchState(webResearch.getState());
 });
 
@@ -636,12 +698,15 @@ ipcMain.handle('desktop:restart-process', (_event, args = {}) => {
 });
 
 ipcMain.on('desktop:chat-command', (event, message = {}) => {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return;
   const emit = (payload) => {
     if (!event.sender.isDestroyed()) {
       event.sender.send('desktop:chat-message', payload);
     }
   };
-  void chatController.handle(message, emit);
+  void chatController.handle({ ...message, engine: 'nexus' }, emit).catch(error => {
+    emit({ type: 'error', message: error.message, sessionId: message.sessionId, turnId: message.turnId });
+  });
 });
 
 app.whenReady().then(async () => {

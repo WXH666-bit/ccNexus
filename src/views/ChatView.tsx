@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   FolderTree,
   History,
+  MessageSquare,
+  NotebookText,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -12,10 +14,14 @@ import {
 import ChatHeader from '../components/ChatHeader';
 import MessageList from '../components/MessageList';
 import ChatInputBox from '../components/ChatInputBox';
+import NexusConnectionDialog from '../components/NexusConnectionDialog';
+import NexusMemoryDialog from '../components/NexusMemoryDialog';
+import NexusChangesDialog from '../components/NexusChangesDialog';
+import NexusTeamWorkbench, { type MergeReview } from '../components/NexusTeamWorkbench';
 import StatusPanel from '../components/StatusPanel';
 import PermissionDialog from '../components/PermissionDialog';
 import FullAccessConfirmDialog from '../components/FullAccessConfirmDialog';
-import WelcomeScreen from '../components/WelcomeScreen';
+import WelcomeScreen, { WelcomeBrand } from '../components/WelcomeScreen';
 import RewindDialog from '../components/RewindDialog';
 import PlanApprovalDialog from '../components/PlanApprovalDialog';
 import MessageAnchorRail from '../components/MessageAnchorRail';
@@ -48,10 +54,10 @@ import {
 } from '../utils/abortWindowState.js';
 import { getContextUsage as loadContextUsage, type ContextUsageRequest } from '../utils/desktopBridgeApi';
 import { getActiveSession, getSessions, loadSession, renameSession, setActiveSession } from '../utils/sessionBridgeApi';
-import { deriveStatusData } from '../utils/statusPanelData';
+import { activePlanStep, deriveStatusData } from '../utils/statusPanelData';
 import { useFileChangesManagement } from '../hooks/useFileChangesManagement';
 import type {
-  ChatMessage, Session, StatusData, PermissionRequest, PermissionMode,
+  ChatMessage, Session, StatusData, PermissionRequest, PermissionMode, ToolUseBlock,
   PlanApprovalRequest, AskUserQuestionRequest, SearchResult, SubAgentInfo, SubagentHistoryResponse, ImageBlock, AttachmentBlock,
   WebResearchAgentItem,
   WebResearchReviewOverride,
@@ -146,7 +152,30 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const location = useLocation();
   const isChatRoute = location.pathname === '/chat' || location.pathname.startsWith('/chat/');
   const wasChatRouteRef = useRef(isChatRoute);
-  const { send, incomingMessages, connected } = useDesktopChat();
+  const { send: dispatch, incomingMessages, connected } = useDesktopChat();
+  const nexusTurnRef = useRef<string | null>(null);
+  const [connection, setConnection] = useState<NexusConnection | null>(null);
+  const [engineDialog, setEngineDialog] = useState(false);
+  const [memoryDialog, setMemoryDialog] = useState<{ capture?: string; review?: boolean } | null>(null);
+  const [memoryDraft, setMemoryDraft] = useState<{ text: string; sessionKey: string | null } | null>(null);
+  const [changesDialog, setChangesDialog] = useState(false);
+  const [workbenchId, setWorkbenchId] = useState<string | null>(null);
+  const [nexusMode, setNexusMode] = useState<PermissionMode>('default');
+  useEffect(() => {
+    let disposed = false;
+    window.ccNexusDesktop?.getNexusConnection?.()
+      .then(value => { if (!disposed) setConnection(value); })
+      .catch(() => { if (!disposed) setConnection(null); });
+    return () => { disposed = true; };
+  }, []);
+  const send = useCallback((message: Record<string, unknown>) => {
+    const turnId = nexusTurnRef.current;
+    if (turnId && (message.type === 'abort' || message.type === 'permission_response' || message.type === 'abort_agent')) {
+      dispatch({ ...message, turnId, engine: 'nexus' });
+    } else {
+      dispatch(message);
+    }
+  }, [dispatch]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -157,7 +186,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const [permission, setPermission] = useState<PermissionRequest | null>(null);
   const [status, setStatus] = useState<StatusData>({});
   const [pendingModeConfirmation, setPendingModeConfirmation] = useState<PermissionMode | null>(null);
-  const [mode, setModeState] = useState<PermissionMode>(() => {
+  const [claudeMode, setModeState] = useState<PermissionMode>(() => {
     const saved = readStoredPreference('chatMode', 'default');
     return isPermissionMode(saved) ? saved : 'default';
   });
@@ -169,8 +198,10 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const [contextUsageError, setContextUsageError] = useState('');
   const [runtimeLifecycle, setRuntimeLifecycle] = useState<{ classification: 'cold' | 'warm'; reason?: string } | null>(null);
   const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const [projectName, setProjectName] = useState('');
   const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string; requestId: number } | null>(null);
   const [fileEditorState, setFileEditorState] = useState<FileEditorState | null>(null);
+  const [changedFiles, setChangedFiles] = useState<ReadonlyMap<string, boolean>>();
 
   useEffect(() => {
     const handlePreferenceChange = () => {
@@ -201,7 +232,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   // One Codex-style right rail owns review, selected file content, and web activity.
   const [rightSidebarTab, setRightSidebarTab] = useState<RightWorkspaceTab | null>(() => {
     const saved = localStorage.getItem('showStatusPanel');
-    return saved !== null ? (saved === 'true' ? 'review' : null) : 'review';
+    return saved === 'true' ? 'review' : null;
   });
   const researchPanelOpen = rightSidebarTab === 'web';
   const rightSidebarOpen = rightSidebarTab !== null;
@@ -218,7 +249,8 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const hasActiveWebResearch = webResearchAgentItems.some(item => (
     item.status === 'pending' || item.status === 'searching'
   ));
-  const isStreamRecoverySuspended = Boolean(permission || planApproval || askQuestion) || hasActiveWebResearch;
+  const isStreamRecoverySuspended = Boolean(permission || planApproval || askQuestion) || hasActiveWebResearch
+    || Boolean(nexusTurnRef.current && isStreaming);
   const isTurnBusy = isStreaming || isStreamRecoverySuspended;
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(() => (
     localStorage.getItem('codexSidebarCollapsed') === 'true'
@@ -241,6 +273,8 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const serverSessionNavigationRef = useRef<string | null>(null);
 
   const currentSessionId = urlSessionId ?? activeSessionIdRef.current ?? currentSession?.id ?? null;
+  const native = !currentSessionId || currentSessionId.startsWith('nexus-');
+  const mode = native ? nexusMode : claudeMode;
   const {
     baseMessageIndex,
     processedFiles,
@@ -253,6 +287,10 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   });
 
   const applyMode = useCallback((nextMode: PermissionMode) => {
+    if (native) {
+      if (nextMode === 'plan' || nextMode === 'default' || nextMode === 'acceptEdits') setNexusMode(nextMode);
+      return;
+    }
     setModeState(nextMode);
     localStorage.setItem('chatMode', nextMode);
     send({
@@ -260,7 +298,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       sessionId: currentSessionId,
       mode: nextMode,
     });
-  }, [currentSessionId, send]);
+  }, [currentSessionId, native, send]);
 
   const setMode = useCallback((nextMode: PermissionMode) => {
     if (nextMode === 'bypassPermissions' && mode !== nextMode) {
@@ -306,7 +344,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     setContextUsageError('');
     setContextUsageLoading(true);
     try {
-      const result = await loadContextUsage({ ...request, sessionId }) as ContextUsageData;
+      const result = await loadContextUsage({ ...request, sessionId, engine: native ? 'nexus' : 'claude' }) as ContextUsageData;
       if (requestId !== contextUsageRequestRef.current) return;
       if (sessionId && (currentSession?.id ?? urlSessionId ?? undefined) !== sessionId) return;
       setContextUsage(result);
@@ -316,14 +354,14 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     } finally {
       if (requestId === contextUsageRequestRef.current) setContextUsageLoading(false);
     }
-  }, [currentSession?.id, urlSessionId]);
+  }, [currentSession?.id, native, urlSessionId]);
 
   useEffect(() => {
     contextUsageRequestRef.current += 1;
     setContextUsage(null);
     setContextUsageError('');
     setContextUsageLoading(false);
-  }, [currentSession?.id, urlSessionId]);
+  }, [currentSession?.id, native, urlSessionId]);
 
   // Search logic
   const performSearch = useCallback((query: string) => {
@@ -449,8 +487,13 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   }, []);
 
   const handleSubagentHistory = useCallback((key: string, history: SubagentHistoryResponse) => {
+    if (history.sessionId !== activeSessionIdRef.current) return;
     setSubagentHistories(previous => ({ ...previous, [key]: history }));
   }, []);
+  const stopAgent = useCallback((agent: SubAgentInfo) => {
+    if (!nexusTurnRef.current || !activeSessionIdRef.current) return;
+    send({ type: 'abort_agent', sessionId: activeSessionIdRef.current, agentId: agent.id, toolUseId: agent.toolUseId });
+  }, [send]);
 
   // Plan approval handlers
   const handlePlanApprove = useCallback(() => {
@@ -522,7 +565,11 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     setIsStreaming(false);
     streamingMsgRef.current = null;
     resetStreamingBlockState(streamingBlocksRef.current);
-    setMessages(prev => prev.map(m => m.isStreaming ? { ...m, isStreaming: false } : m));
+    setMessages(prev => prev.map(m => m.isStreaming ? {
+      ...m, isStreaming: false, content: m.content.map(block =>
+        block.type === 'tool_use' && block.agents ? { ...block, agents: block.agents.map(agent =>
+          ['running', 'idle', 'review'].includes(agent.status) ? { ...agent, status: 'cancelled' as const, activity: undefined } : agent) } : block),
+    } : m));
   }, []);
 
   // Match ccgui's beginSessionTransition: invalidate the outgoing history
@@ -530,6 +577,11 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const beginSessionTransition = useCallback((nextSessionId: string | null, nextSession: Session | null = null) => {
     sessionTransitionEpochRef.current += 1;
     historyRequestTokenRef.current += 1;
+    nexusTurnRef.current = null;
+    setMemoryDialog(null);
+    setMemoryDraft(null);
+    setChangesDialog(false);
+    setWorkbenchId(null);
     activeSessionIdRef.current = nextSessionId;
     requestedHistorySessionRef.current = null;
     resetStreamingBlockState(streamingBlocksRef.current);
@@ -562,7 +614,8 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     streamingMsgRef.current = null;
     setIsStreaming(false);
     setMessages(visibleChatMessages(history.messages));
-    setUsageUsedTokens(extractMessagesUsedTokens(history.messages) ?? readStoredContextUsage(history.sessionId) ?? estimateMessagesUsedTokens(history.messages));
+    if (history.sessionId.startsWith('nexus-')) setUsageUsedTokens(extractMessagesUsedTokens(history.messages));
+    else setUsageUsedTokens(extractMessagesUsedTokens(history.messages) ?? readStoredContextUsage(history.sessionId) ?? estimateMessagesUsedTokens(history.messages));
     setCurrentSession(prev => prev?.id === history.sessionId
       ? prev
       : sessionsRef.current.find(session => session.id === history.sessionId) || {
@@ -760,12 +813,16 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   // Handle desktop chat events
   useEffect(() => {
     const nextMessages = incomingMessages.slice(processedIncomingMessageCountRef.current);
+    const changed = new Map<string, boolean>();
     processedIncomingMessageCountRef.current = incomingMessages.length;
 
     for (const rawMessage of nextMessages) {
       const msg = normalizeDesktopChatEvent(rawMessage) as typeof rawMessage;
+      if (msg.turnId && msg.turnId !== nexusTurnRef.current) continue;
+      if (nexusTurnRef.current && !msg.turnId && !['session_list', 'session_created', 'session_deleted', 'session_renamed', 'undo_complete'].includes(msg.type)) continue;
       const activeSessionId = activeSessionIdRef.current ?? urlSessionId ?? currentSession?.id ?? null;
       const eventSessionId = getDesktopEventSessionId(msg);
+      if (msg.type === 'status' && eventSessionId?.startsWith('nexus-') && eventSessionId !== activeSessionId) continue;
       const globalEvent = msg.type === 'session_list'
         || msg.type === 'session_created'
         || msg.type === 'session_deleted'
@@ -783,6 +840,12 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       // still unwind later, so apply the same session boundary here.
       if (!globalEvent && !unlockEvent && eventSessionId && (!activeSessionId || eventSessionId !== activeSessionId) && !establishesSession) {
         continue;
+      }
+
+      if (msg.turnId && (msg.type === 'result' || msg.type === 'error' || unlockEvent)) {
+        nexusTurnRef.current = null;
+        setPermission(null);
+        setStopping(null);
       }
 
       switch (msg.type) {
@@ -841,7 +904,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       case 'session_deleted': {
         updateSessions(prev => prev.filter(s => s.id !== msg.sessionId));
         if (activeSessionIdRef.current === msg.sessionId || currentSession?.id === msg.sessionId) {
-          activeSessionIdRef.current = null;
+          beginSessionTransition(null);
           rememberActiveSession(null);
           setCurrentSession(null);
           setMessages([]);
@@ -892,6 +955,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
           duration: msg.message.duration,
           turns: msg.message.turns,
         };
+        if (msg.turnId) setUsageUsedTokens(extractMessagesUsedTokens([completeMsg]));
         setIsStreaming(false);
         streamingMsgRef.current = null;
         resetStreamingBlockState(streamingBlocksRef.current);
@@ -904,6 +968,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
 
       case 'tool_result': {
         streamActivityAtRef.current = Date.now();
+        if (msg.changedPath && !msg.is_error) changed.set(msg.changedPath, false);
         const toolUseId = msg.toolUseId ?? msg.tool_use_id;
         if (!toolUseId) break;
         const resultBlock = { type: 'tool_result' as const, tool_use_id: toolUseId, content: msg.content, is_error: msg.is_error };
@@ -926,6 +991,9 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
         break;
       }
 
+      case 'permission_cancelled':
+        setPermission(previous => previous?.permission_id === msg.requestId ? null : previous);
+        break;
       case 'permission_request': {
         if (msg.toolName === 'ExitPlanMode') {
           const input = msg.input || {};
@@ -973,7 +1041,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
           }));
           break;
         }
-        setPermission({ permission_id: msg.requestId, tool_name: msg.toolName, input: msg.input });
+        setPermission({ permission_id: msg.requestId, tool_name: msg.toolName, input: msg.input, title: msg.turnId ? msg.title : undefined });
         break;
       }
       case 'web_research': {
@@ -1102,12 +1170,22 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       case 'undo_complete': {
         if (msg.success && msg.filePath) {
           markFileProcessed(msg.filePath);
+          if (msg.sessionId?.startsWith('nexus-')) {
+            changed.set(msg.filePath, Boolean(msg.removed));
+            setMessages(prev => prev.map(message => ({ ...message, content: message.content.map(block =>
+              block.type === 'tool_use' && block.change?.state === 'pending' && block.input.file_path === msg.filePath
+                ? { ...block, change: { ...block.change, state: 'undone' as const } } : block) })));
+          }
+        } else if (!msg.success && msg.error) {
+          setMessages(prev => [...prev, { id: genId(), role: 'system', timestamp: Date.now(),
+            content: [{ type: 'text', text: '撤销失败 · ' + msg.error }] }]);
         }
           break;
         }
       }
     }
-  }, [incomingMessages, urlSessionId, navigate, currentSession, finishStreamingMessage, applySessionList, applySessionHistory, markFileProcessed, rememberActiveSession, updateSessions]);
+    if (changed.size) setChangedFiles(changed);
+  }, [incomingMessages, urlSessionId, navigate, currentSession, beginSessionTransition, finishStreamingMessage, applySessionList, applySessionHistory, markFileProcessed, rememberActiveSession, updateSessions]);
 
   const handleNewSession = useCallback(() => {
     if (isTurnBusy) {
@@ -1163,7 +1241,10 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     });
   }, []);
 
-  const handleSend = useCallback((text: string, attachments: { type: string; data: string; described?: boolean; name?: string; mediaType?: string }[] = [], queue: boolean = false, reasoningEffort?: string, agent?: string, streaming?: boolean, alwaysThinking?: boolean, modelOverride?: string, displayText?: string, uiVisibility: 'visible' | 'hidden' = 'visible'): ChatDispatchResult => {
+  const handleSend = useCallback((outgoing: string | { retryTeamId: string }, attachments: { type: string; data: string; described?: boolean; name?: string; mediaType?: string }[] = [], queue: boolean = false, reasoningEffort?: string, agent?: string, streaming?: boolean, alwaysThinking?: boolean, modelOverride?: string, displayText?: string, uiVisibility: 'visible' | 'hidden' = 'visible'): ChatDispatchResult => {
+    const text = typeof outgoing === 'string' ? outgoing : '/retry-team';
+    const retryTeamId = typeof outgoing === 'string' ? undefined : outgoing.retryTeamId;
+    if (retryTeamId && (isTurnBusy || stopping || nexusTurnRef.current || currentSession?.id !== activeSessionIdRef.current)) return 'ignored';
     if (!text.trim() && attachments.length === 0) return 'ignored';
 
     if (attachments.length === 0) {
@@ -1180,6 +1261,12 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
         setMode('plan');
         return 'ignored';
       }
+    }
+
+    if (!native) return 'ignored';
+    if (!connection?.configured) {
+      setEngineDialog(true);
+      return 'ignored';
     }
 
     // If AI is streaming and queue is requested, add to queue
@@ -1262,24 +1349,21 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       isStreaming: true,
     }]);
 
+    nexusTurnRef.current = crypto.randomUUID();
     send({
       type: 'chat',
+      engine: 'nexus',
+      turnId: nexusTurnRef.current ?? undefined,
+      retryTeamId,
       text: text.trim(),
       displayText: displayText?.trim(),
       uiVisibility: uiVisibility === 'hidden' ? 'hidden' : undefined,
-      sessionId: currentSession?.id,
+      sessionId: currentSession?.id ?? activeSessionIdRef.current ?? undefined,
       images: attachments.filter(a => a.type !== 'file' && !a.described).map(a => ({ type: a.type, data: a.data })),
-      options: {
-        mode, 
-        model: modelOverride || model, 
-        reasoning: reasoningEffort || reasoning,
-        agent,
-        streaming,
-        alwaysThinking,
-      },
+      options: { mode, agent },
     });
     return 'sent';
-  }, [beginSessionTransition, currentSession, finishStreamingMessage, handleNewSession, handleOpenHistory, isTurnBusy, mode, model, navigate, reasoning, send, setMode, stopping]);
+  }, [beginSessionTransition, connection, currentSession, finishStreamingMessage, handleNewSession, handleOpenHistory, isTurnBusy, mode, model, native, navigate, reasoning, send, setMode, stopping]);
 
   // Process message queue when streaming completes
   useEffect(() => {
@@ -1331,10 +1415,11 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     }
   }, [currentSession, updateSessions]);
 
-  const handlePermission = useCallback((permissionId: string, behavior: 'allow' | 'deny' | 'always_allow') => {
+  const handlePermission = useCallback((permissionId: string, behavior: 'allow' | 'deny' | 'always_allow', selectedAgentIds?: string[]) => {
     send({
       type: 'permission_response',
       requestId: permissionId,
+      selectedAgentIds,
       sessionId: activeSessionIdRef.current || undefined,
       behavior,
       allow: behavior !== 'deny',
@@ -1440,7 +1525,9 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     newSessionNavigationRef.current = false;
     beginSessionTransition(null);
     setFileOpenRequest(null);
+    setChangedFiles(undefined);
     setFileEditorState(null);
+    setProjectName('');
     setRightSidebarTab(null);
     localStorage.setItem('showStatusPanel', 'false');
     serverSessionNavigationRef.current = null;
@@ -1455,10 +1542,15 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
   const handleOpenProject = useCallback(async () => {
     const desktopApi = window.ccNexusDesktop;
     if (!desktopApi?.openProject) return;
-    const project = await desktopApi.openProject();
-    if (!project || project.canceled || !project.path) return;
-    handleWorkspaceChanged();
-  }, [handleWorkspaceChanged]);
+    if (fileEditorState?.dirty && !window.confirm('当前文件有未保存修改，确定切换项目吗？')) return;
+    try {
+      const project = await desktopApi.openProject();
+      if (!project || project.canceled || !project.path) return;
+      handleWorkspaceChanged();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : '打开项目失败');
+    }
+  }, [fileEditorState?.dirty, handleWorkspaceChanged]);
 
   const handleSendResearch = useCallback((prompt: string, displayText: string) => {
     return handleSend(
@@ -1488,6 +1580,12 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
     if (!isChatRoute && rightSidebarOpen) setRightSidebarTab(null);
   }, [isChatRoute, rightSidebarOpen]);
 
+  const review = native && permission?.tool_name === 'MergeDrafts'
+    ? permission.input as unknown as MergeReview : undefined;
+  const batchId = review?.batchId ?? workbenchId;
+  const team = batchId && messages.flatMap(message => message.content).find((item): item is ToolUseBlock =>
+    item.type === 'tool_use' && item.name === 'delegate_tasks' && item.id === batchId);
+
   return (
     <div className={`chat-view ${rightSidebarOpen ? 'research-panel-open' : ''}`}>
       <div className={`codex-left-sidebar ${leftSidebarCollapsed ? 'is-collapsed' : ''}`} role="navigation" aria-label="任务与项目">
@@ -1495,7 +1593,7 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
         <div className="codex-sidebar-primary">
           <button type="button" className="codex-new-task" onClick={handleNewSession} title="新建任务">
             <SquarePen size={16} />
-            <span>新任务</span>
+            <span>新建任务</span>
           </button>
           <button type="button" className="codex-sidebar-collapse" onClick={toggleLeftSidebar} title={leftSidebarCollapsed ? '展开侧栏' : '收起侧栏'} aria-label={leftSidebarCollapsed ? '展开侧栏' : '收起侧栏'}>
             {leftSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
@@ -1503,11 +1601,15 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
         </div>
         <div className="codex-sidebar-nav">
           <button type="button" onClick={handleOpenHistory} title="任务历史">
-            <History size={15} />
+            <History size={17} />
             <span>任务历史</span>
           </button>
+          {native && <button type="button" onClick={() => setMemoryDialog({})} title="项目记忆">
+            <NotebookText size={17} />
+            <span>项目记忆</span>
+          </button>}
           <button type="button" onClick={() => navigate('/settings')} title="设置">
-            <Settings size={15} />
+            <Settings size={17} />
             <span>设置</span>
           </button>
           {leftSidebarCollapsed && (
@@ -1532,17 +1634,19 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
                 title={session.title}
                 aria-current={session.id === currentSessionId ? 'page' : undefined}
               >
-                <span className="codex-task-dot" />
+                <MessageSquare size={14} />
                 <span>{session.title || '未命名任务'}</span>
               </button>
             ))}
-            {recentSessions.length === 0 && <p>开始一个任务后会显示在这里</p>}
+            {recentSessions.length === 0 && <p>暂无最近任务</p>}
           </div>
         </section>
         <div className="codex-sidebar-project">
-          <div className="codex-sidebar-section-title codex-project-title"><span>项目</span></div>
+          <div className="codex-sidebar-section-title codex-project-title"><span>项目文件</span></div>
           <FileExplorer
             key={workspaceVersion}
+            onProjectName={setProjectName}
+            changedFiles={changedFiles}
             onWorkspaceChange={handleWorkspaceChanged}
             openFileRequest={fileOpenRequest}
             showEditor={false}
@@ -1553,7 +1657,8 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
       </div>
       <div className="chat-pane">
         <ChatHeader
-          sessionTitle={currentSession?.title || ''}
+          projectName={projectName}
+          sessionTitle={currentSession ? currentSession.title || '未命名任务' : ''}
           onNewSession={handleNewSession}
           onRenameSession={handleRenameSession}
           searchQuery={searchQuery}
@@ -1568,11 +1673,16 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
         />
         <div className="chat-main">
           {messages.length === 0 ? (
-            <WelcomeScreen onSuggestion={handleSend} onResearch={() => handleResearchPanelOpenChange(true)} />
+            <WelcomeBrand />
           ) : (
             <div className="chat-content-with-rail">
               <MessageList
                 messages={messages}
+                onStopAgent={stopAgent}
+                onOpenTeam={native ? setWorkbenchId : undefined}
+                onRemember={native ? capture => setMemoryDialog({ capture }) : undefined}
+                onRetryTeam={native && !isTurnBusy && !stopping && currentSession
+                  ? retryTeamId => handleSend({ retryTeamId }) : undefined}
                 isStreaming={isStreaming}
                 queuedMessages={visibleMessageQueue}
                 searchHighlight={searchHighlight}
@@ -1585,8 +1695,14 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
             </div>
           )}
         </div>
-        <GeneratingResponseIndicator isStreaming={isStreaming} />
-        <ChatInputBox
+        <GeneratingResponseIndicator isStreaming={isStreaming} activeStep={native ? activePlanStep(messages[messages.length - 1]) : undefined} />
+        {native ? <ChatInputBox
+          nexus={connection}
+          onOpenMemory={review => setMemoryDialog({ review })}
+          memoryDraft={memoryDraft}
+          onMemoryInserted={() => setMemoryDraft(null)}
+          onOpenChanges={() => setChangesDialog(true)}
+          onOpenEngine={() => { if (!isTurnBusy && !stopping) setEngineDialog(true); }}
           onSend={handleSend}
           onContextUsage={handleContextUsage}
           onStop={handleStop}
@@ -1607,7 +1723,13 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
           onUpdateQueued={updateQueuedMessage}
           onClearQueued={clearQueue}
           sessionKey={currentSession?.id ?? urlSessionId ?? null}
-        />
+        /> : <div className="nexus-archive">
+          <span>旧会话仅供查阅</span>
+          <button type="button" onClick={handleNewSession}>新建 Nexus 任务</button>
+        </div>}
+        {native && messages.length === 0 && (
+          <WelcomeScreen onSuggestion={handleSend} onResearch={() => handleResearchPanelOpenChange(true)} />
+        )}
       </div>
       <RightWorkspaceSidebar
         activeTab={rightSidebarTab}
@@ -1622,7 +1744,11 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
             onUndoFile={handleUndoFileRequest}
             onOpenFile={handleOpenFile}
             onDiscardAllFiles={handleDiscardAllFiles}
-            onKeepAllFiles={handleKeepAll}
+            onKeepAllFiles={() => {
+              if (native && isTurnBusy) return;
+              if (native && currentSessionId) send({ type: 'keep_all', sessionId: currentSessionId });
+              handleKeepAll();
+            }}
             subagentHistories={subagentHistories}
             onSubagentHistory={handleSubagentHistory}
             sessionId={currentSession?.id ?? urlSessionId ?? null}
@@ -1642,12 +1768,47 @@ export default function ChatView({ routeSessionId }: ChatViewProps) {
           />
         )}
       />
-      {permission && (
+      {native && memoryDialog && <NexusMemoryDialog capture={memoryDialog.capture} review={memoryDialog.review} onClose={() => setMemoryDialog(null)}
+        onOpenFeatures={() => { setMemoryDialog(null); navigate('/settings?section=nexus'); }}
+        onInsert={text => {
+          setMemoryDialog(null);
+          setMemoryDraft({ text, sessionKey: currentSession?.id ?? urlSessionId ?? null });
+        }}
+        onResume={isTurnBusy || stopping ? undefined : session => {
+          setMemoryDialog(null);
+          handleSelectSession(session);
+        }} />}
+      {native && changesDialog && <NexusChangesDialog
+        pending={isTurnBusy || stopping || !currentSession ? [] : status.edits?.files.map(file =>
+          typeof file === 'string' ? file : file.path) ?? []}
+        onClose={() => setChangesDialog(false)}
+        onUndo={handleUndoFileRequest}
+      />}
+      {engineDialog && (
+        <NexusConnectionDialog
+          connection={connection}
+          onClose={() => setEngineDialog(false)}
+          onSave={info => {
+            setEngineDialog(false);
+            setConnection(info);
+          }}
+        />
+      )}
+      {team && team.agents && currentSessionId && (!permission || review) && (
+        <NexusTeamWorkbench key={permission?.permission_id || team.id} agents={team.agents} sessionId={currentSessionId}
+          review={review} onStop={isStreaming ? stopAgent : undefined}
+          onClose={() => setWorkbenchId(null)}
+          onDecide={ids => {
+            if (!review || !permission || currentSessionId !== activeSessionIdRef.current) return;
+            handlePermission(permission.permission_id, ids.length ? 'allow' : 'deny', ids);
+          }} />
+      )}
+      {permission && !review && (
         <PermissionDialog
           permission={permission}
           onAllow={() => handlePermission(permission.permission_id, 'allow')}
           onDeny={() => handlePermission(permission.permission_id, 'deny')}
-          onAlwaysAllow={() => handlePermission(permission.permission_id, 'always_allow')}
+          onAlwaysAllow={native ? undefined : () => handlePermission(permission.permission_id, 'always_allow')}
         />
       )}
       {pendingModeConfirmation === 'bypassPermissions' && (

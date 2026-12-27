@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import { isNexusSession } from '../agent/sessions.js';
 import {
   assistantEvent,
   askUserQuestionEvent,
@@ -217,6 +218,7 @@ function readRuntimeLifecycle(query) {
 
 export function createDesktopChatController({
   runtime,
+  nexus,
   sessions,
   localConfig,
   workspaceFiles,
@@ -1021,6 +1023,7 @@ export function createDesktopChatController({
 
   async function getContextUsage({
     sessionId = null,
+    engine,
     model,
     mode,
     reasoning,
@@ -1028,6 +1031,7 @@ export function createDesktopChatController({
     streaming,
     alwaysThinking,
   } = {}) {
+    if (engine === 'nexus' || isNexusSession(sessionId)) return nexus.context(sessionId);
     const workspace = workspaceFiles.getWorkspace();
     const { currentEnv, providerMode } = await localConfig.getProviders();
     const queryEnv = { ...process.env, ...(currentEnv || {}) };
@@ -1068,6 +1072,9 @@ export function createDesktopChatController({
   }
 
   async function handle(message, emit) {
+    if (message?.engine === 'nexus' || isNexusSession(message?.sessionId)) {
+      return nexus.handle(message, payload => emitSafe(emit, payload));
+    }
     switch (message?.type) {
       case 'chat':
         await handleChat(message, emit);
@@ -1195,7 +1202,7 @@ export function createDesktopChatController({
     }
   }
 
-  function dispose() {
+  function disposeClaude() {
     for (const [sessionId, query] of ownedQueries) {
       try { query.close(); } catch { /* ignore */ }
       runtime.unregisterChannel({ sessionId, query });
@@ -1209,11 +1216,16 @@ export function createDesktopChatController({
     cancelQuestionParents();
   }
 
+  function dispose() {
+    nexus?.reset();
+    disposeClaude();
+  }
+
   // A persistent SDK runtime keeps the provider environment it was created
   // with. ccgui tears down that runtime before switching providers so the next
   // turn starts with fresh credentials, model routing, and cache state.
   async function resetForProviderChange() {
-    dispose();
+    disposeClaude();
     currentSessionId = null;
     latestChatRequest += 1;
     sessionMessages.clear();
@@ -1236,11 +1248,14 @@ export function createDesktopChatController({
 
   async function abortSession(sessionId) {
     if (!sessionId) return false;
+    if (isNexusSession(sessionId)) {
+      return nexus.abortSession(sessionId);
+    }
     return await stopOwnedQuery(sessionId);
   }
 
   function getActiveSessionIds() {
-    return [...ownedQueries.keys()];
+    return [...ownedQueries.keys(), ...(nexus?.activeSessions?.() || [])];
   }
 
   return {

@@ -40,7 +40,13 @@ export default function ResizeHandle({ pane, label }: { pane: Pane; label: strin
       const opposite = pane === 'left-sidebar' ? '.codex-right-sidebar'
         : pane === 'right-sidebar' ? '.codex-left-sidebar' : null;
       const sibling = opposite ? container.querySelector(opposite)?.getBoundingClientRect().width || 0 : 0;
-      return paneBounds(pane, horizontal ? container.clientWidth : container.clientHeight, sibling);
+      if (!horizontal) return paneBounds(pane, container.clientHeight, sibling);
+      // The floating panes share their row with the shell gutters. Reserve
+      // the same minimum chat width even when both sidebars are open.
+      const style = getComputedStyle(container);
+      const gutters = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+        + (parseFloat(style.columnGap) || 0) * (opposite ? 2 : 1);
+      return paneBounds(pane, container.clientWidth - gutters, sibling);
     };
     const measure = () => horizontal ? target.getBoundingClientRect().width : target.getBoundingClientRect().height;
     const sync = (restore = false) => {

@@ -30,12 +30,23 @@ export interface ThinkingBlock {
 }
 
 export interface ToolUseBlock {
+  agents?: SubAgentInfo[];
+  goal?: {
+    round: number;
+    acceptance: string;
+    reason?: string;
+    state: 'running' | 'evaluating' | 'revised' | 'completed' | 'paused';
+    review?: number;
+  };
+  retryOf?: string;
+  change?: { state: 'pending' | 'kept' | 'undone'; offset: number; hash: string };
   type: 'tool_use';
   id: string;
   name: string;
   input: Record<string, unknown>;
   _partialInput?: string;
   _partialCommand?: string;
+  _output?: string;
   _partialContent?: string;
 }
 
@@ -113,6 +124,8 @@ export interface CompactSummaryBlock {
   content: string;
   metadata?: {
     messagesSummarized?: number;
+    throughId?: string;
+    invalidated?: boolean;
     direction?: 'up_to' | 'from';
     userContext?: string;
     trigger?: string;
@@ -166,13 +179,13 @@ export interface Session {
 }
 
 // ─── Desktop chat event types ────────────────────────────────────
-export type DesktopChatEvent =
+export type DesktopChatEvent = { turnId?: string } & (
   | { type: 'session'; sessionId: string; title?: string; updatedAt?: number }
   | { type: 'system'; subtype?: string; sessionId?: string }
   | { type: 'stream_event'; event: unknown; sessionId?: string; uuid?: string }
   | { type: 'assistant'; sessionId?: string; message: { id: string; content: ContentBlock[]; model?: string; usage?: UsageStats; sessionId?: string; session_id?: string; cost?: number; duration?: number; turns?: number; runtimeClassification?: 'cold' | 'warm'; runtimeRetirementReason?: string } }
   | { type: 'usage_update'; sessionId?: string; percentage: number; totalTokens: number; limit: number; usedTokens: number; maxTokens: number; runtimeClassification?: 'cold' | 'warm'; runtimeRetirementReason?: string }
-  | { type: 'tool_result'; sessionId?: string; uuid?: string; tool_use_id?: string; toolUseId?: string; content: string; is_error?: boolean }
+  | { type: 'tool_result'; sessionId?: string; uuid?: string; tool_use_id?: string; toolUseId?: string; content: string; is_error?: boolean; changedPath?: string }
   | { type: 'tool_progress'; sessionId?: string; toolName?: string; tool_name?: string; toolUseId?: string; tool_use_id?: string; elapsed?: number; status?: 'running' | 'completed' | 'error' }
   | { type: 'tool_use_summary'; sessionId?: string; summary?: string; precedingIds?: string[] }
   | { type: 'permission_request'; sessionId?: string; requestId: string; toolName: string; input: Record<string, unknown>; title?: string; displayName?: string; description?: string; toolUseId?: string; autoAllowAt?: number; reviewStage?: 'result'; results?: WebResearchToolResult[]; content?: string }
@@ -221,7 +234,8 @@ export type DesktopChatEvent =
       toolUseId?: string;
     }
   | { type: 'subagent_update'; sessionId?: string; agents: SubAgentInfo[] }
-  | { type: 'undo_complete'; sessionId?: string; success: boolean; filePath?: string; error?: string };
+  | { type: 'permission_cancelled'; sessionId: string; requestId: string }
+  | { type: 'undo_complete'; sessionId?: string; success: boolean; filePath?: string; error?: string; removed?: boolean });
 
 // ─── Tool call card types ────────────────────────────────────────
 export interface EditFileData {
@@ -284,6 +298,7 @@ export interface StatusData {
 
 // ─── Permission ──────────────────────────────────────────────────
 export interface PermissionRequest {
+  title?: string;
   permission_id: string;
   tool_name: string;
   input: Record<string, unknown>;
@@ -318,9 +333,21 @@ export interface MessageAnchor {
 
 // ─── Sub-agent ───────────────────────────────────────────────────
 export interface SubAgentInfo {
+  verdict?: 'pass' | 'changes_requested' | 'blocked';
   id: string;
   name: string;
-  status: 'running' | 'completed' | 'error' | 'idle';
+  status: 'running' | 'completed' | 'error' | 'idle' | 'cancelled' | 'blocked' | 'review';
+  isolated?: boolean;
+  draftPaths?: string[];
+  mergedPaths?: string[];
+  conflicts?: number[];
+  number?: number;
+  dependsOn?: number[];
+  reused?: boolean;
+  retried?: boolean;
+  model?: string;
+  activity?: string;
+  role?: string;
   type?: string;
   description?: string;
   prompt?: string;

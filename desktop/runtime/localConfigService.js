@@ -915,12 +915,13 @@ export class LocalConfigService {
     return normalized;
   }
 
-  async listAgents(cwd) {
+  async listAgents(cwd, managedOnly = false) {
     const managedConfig = await this.readManagedAgentConfig();
     const byId = new Map();
     for (const [id, record] of Object.entries(managedConfig.agents)) {
       byId.set(id, managedAgentView(id, record, this.agentConfigPath));
     }
+    if (managedOnly) return { agents: [...byId.values()], selectedAgentId: managedConfig.selectedAgentId };
     try {
       const directories = [
         { directory: path.join(normalizeCwd(cwd || process.cwd()), '.claude', 'agents'), source: 'project' },
@@ -1139,8 +1140,9 @@ export class LocalConfigService {
     return prompts;
   }
 
-  async listPrompts() {
+  async listPrompts(managedOnly = false) {
     try {
+      if (managedOnly) return { prompts: await this.readPromptDirectory(this.promptsDir, 'ccnexus') };
       const promptsByName = new Map();
       for (const prompt of await this.readPromptDirectory(this.claudePromptsDir, 'claude')) {
         promptsByName.set(prompt.name, prompt);

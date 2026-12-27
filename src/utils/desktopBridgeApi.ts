@@ -1,6 +1,7 @@
 import type { PermissionMode } from '../types';
 
 export interface ContextUsageRequest {
+  engine?: 'nexus' | 'claude';
   sessionId?: string | null;
   model?: string;
   mode?: PermissionMode;
@@ -94,8 +95,8 @@ export async function switchProvider(providerId: string) {
   return await requireDesktopApi().switchProvider(providerId);
 }
 
-export async function getAgents() {
-  return await requireDesktopApi().getAgents() as { agents: AgentItem[]; selectedAgentId?: string | null };
+export async function getAgents(managedOnly = false) {
+  return await requireDesktopApi().getAgents(managedOnly) as { agents: AgentItem[]; selectedAgentId?: string | null };
 }
 
 export async function saveAgent(agent: { id?: string; name: string; prompt: string; description?: string }) {
@@ -221,8 +222,8 @@ export async function getCommands() {
   return await requireDesktopApi().getCommands() as { commands: CommandItem[] };
 }
 
-export async function getPrompts() {
-  return await requireDesktopApi().getPrompts() as { prompts: PromptItem[] };
+export async function getPrompts(managedOnly = false) {
+  return await requireDesktopApi().getPrompts(managedOnly) as { prompts: PromptItem[] };
 }
 
 export async function savePrompt(prompt: { name: string; content: string }) {

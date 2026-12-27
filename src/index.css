@@ -1685,10 +1685,14 @@ button:enabled:focus-visible .refresh-icon--reverse:not(.refresh-icon--spinning)
 
 .generating-response-text {
   color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .generating-response-time {
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .status-panel {
@@ -1868,6 +1872,9 @@ button:enabled:focus-visible .refresh-icon--reverse:not(.refresh-icon--spinning)
 
 .status-panel-subagent-list {
   display: grid;
+  align-content: start;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .status-subagent-wrapper {
@@ -3060,6 +3067,13 @@ button:enabled:focus-visible .refresh-icon--reverse:not(.refresh-icon--spinning)
 .permission-header h3 { font-size: 16px; font-weight: 600; }
 .permission-body { padding: 16px 20px; }
 .permission-tool { font-size: 14px; margin-bottom: 12px; }
+.permission-command p {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.permission-command .permission-input pre { color: var(--text-primary); }
 .permission-input {
   background: var(--bg-tertiary);
   border-radius: var(--radius-sm);

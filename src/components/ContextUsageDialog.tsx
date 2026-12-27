@@ -2,7 +2,51 @@ import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'r
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export interface ContextUsageData {
+interface NexusTotals {
+  inputs: number;
+  outputs: number;
+  total: number;
+  cached: number | null;
+  cacheRate: number | null;
+}
+
+interface NexusContext {
+  engine: 'nexus';
+  model: string;
+  categories: [];
+  requestCount: number;
+  current: NexusTotals;
+  session: NexusTotals;
+  summaryCount: number;
+  summaryTokens: number;
+  agentRequests: number;
+  agentTokens: number;
+  plannerRequests?: number;
+  plannerTokens?: number;
+  byModel?: { model: string; requestCount: number; tokens: number }[];
+  summarizedMessages: number;
+  omittedToolOutputs: number;
+  memoryStatus?: 'enabled' | 'disabled' | 'unavailable';
+  libraryUnavailable?: boolean;
+  references?: { id: string; title: string; actors: string[] }[];
+  mainOnlyMemory?: boolean;
+  featureWarning?: string;
+  omittedHistoryMessages?: number;
+}
+
+type UsageRow = [string, (totals: NexusTotals) => string];
+const nexusRows: UsageRow[] = [
+  ['输入', value => value.inputs.toLocaleString()],
+  ['其中缓存读取', value => value.cached?.toLocaleString() ?? '未报告'],
+  ['缓存命中率', value => value.cacheRate === null ? '—' : (value.cacheRate * 100).toFixed(1) + '%'],
+  ['输出', value => value.outputs.toLocaleString()],
+  ['合计', value => value.total.toLocaleString()],
+];
+
+export type ContextUsageData = NexusContext | ClaudeContext;
+
+interface ClaudeContext {
+  engine?: 'claude';
   categories: Array<{
     name: string;
     tokens: number;
@@ -125,7 +169,7 @@ const ContextUsageDialog = memo(function ContextUsageDialog({
   }, [t]);
 
   const { visibleCategories, freeSpace, autoCompactBuffer } = useMemo(() => {
-    const visible: NonNullable<ContextUsageData['categories']> = [];
+    const visible: ClaudeContext['categories'] = [];
     let freeSpace: ContextUsageData['categories'][number] | undefined;
     let autoCompactBuffer: ContextUsageData['categories'][number] | undefined;
     for (const category of data?.categories || []) {
@@ -182,6 +226,59 @@ const ContextUsageDialog = memo(function ContextUsageDialog({
     );
   }
 
+  if (data.engine === 'nexus') {
+    return (
+      <div className="context-usage-overlay" onMouseDown={onClose}>
+        <div className="context-usage-dialog nexus-usage" role="dialog" aria-modal="true" aria-labelledby="nexus-usage-title" onMouseDown={event => event.stopPropagation()}>
+          <div className="context-usage-header">
+            <h3 className="context-usage-title" id="nexus-usage-title">模型用量</h3>
+            <button ref={closeButtonRef} type="button" className="context-usage-close" aria-label="关闭" onClick={onClose}><X size={16} /></button>
+          </div>
+          <div className="context-usage-content">
+            <div className="nexus-usage-caption">
+              <strong>{data.model}</strong><span>已记录 {data.requestCount} 次请求</span>
+            </div>
+            <table>
+              <thead><tr><th>Tokens</th><th>最近一次</th><th>本会话</th></tr></thead>
+              <tbody>
+                {nexusRows.map(([label, format]) => (
+                  <tr key={label}><th scope="row">{label}</th><td>{format(data.current)}</td><td>{format(data.session)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            {data.agentRequests > 0 && <p>其中子代理调用 {data.agentRequests} 次，使用 {data.agentTokens.toLocaleString()} tokens。</p>}
+            {data.byModel && data.byModel.length > 1 && (
+              <table className="nexus-model-usage">
+                <thead><tr><th>模型</th><th>请求次数</th><th>Tokens</th></tr></thead>
+                <tbody>{data.byModel.map(row => (
+                  <tr key={row.model}><th scope="row">{row.model}</th><td>{row.requestCount}</td><td>{row.tokens.toLocaleString()}</td></tr>
+                ))}</tbody>
+              </table>
+            )}
+            {!!data.plannerRequests && <p>自主规划共决策 {data.plannerRequests} 次，使用 {data.plannerTokens?.toLocaleString()} tokens。</p>}
+            {data.summaryCount > 0 && (
+              <p>合计包含 {data.summaryCount} 次摘要请求，使用 {data.summaryTokens.toLocaleString()} tokens。
+                {data.summarizedMessages > 0 && '当前摘要覆盖前 ' + data.summarizedMessages + ' 条消息。'}
+              </p>
+            )}
+            {data.omittedToolOutputs > 0 && <p>本轮省略了 {data.omittedToolOutputs} 条较早的工具输出，完整内容仍在会话中。</p>}
+            {data.memoryStatus === 'enabled' && <p>本轮使用了固定项目约定。</p>}
+            {data.memoryStatus === 'unavailable' && <p>固定项目约定读取失败，本轮未使用。</p>}
+            {data.libraryUnavailable && <p>记忆库读取失败，本轮未检索。</p>}
+            {data.featureWarning && <p role="alert">{data.featureWarning}</p>}
+            {!!data.omittedHistoryMessages && <p>本轮未发送较早的 {data.omittedHistoryMessages} 条消息，完整记录保留在本机。</p>}
+            {data.mainOnlyMemory && <p>本轮引用了主代理独用的记忆，已关闭任务分派。</p>}
+            {!!data.references?.length && <table className="nexus-model-usage nexus-references">
+              <thead><tr><th>本轮引用的记忆</th><th>接收方</th></tr></thead>
+              <tbody>{data.references.map(row => <tr key={row.id}>
+                <th scope="row">{row.title}</th><td>{row.actors.join('、')}</td>
+              </tr>)}</tbody>
+            </table>}
+          </div>
+        </div>
+      </div>
+    );
+  }
   const {
     gridRows = [],
     totalTokens = 0,

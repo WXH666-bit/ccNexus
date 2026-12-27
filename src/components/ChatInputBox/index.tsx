@@ -6,6 +6,7 @@ import InputEditable from './InputEditable';
 import CompletionDropdown, { type CompletionItem } from './CompletionDropdown';
 import ButtonArea from './ButtonArea';
 import PromptEnhanceDialog from './PromptEnhanceDialog';
+import { useNexusProxy } from '../NexusProxyControl';
 import { applyLongContextSuffix } from '../../utils/modelResolution';
 import { calculateContextPercentage, getModelContextLimit } from '../../utils/contextUsage';
 import {
@@ -41,6 +42,12 @@ interface ChatInputBoxProps {
   onStop: () => void;
   isStreaming: boolean;
   connected: boolean;
+  nexus?: NexusConnection | null;
+  onOpenEngine: () => void;
+  onOpenMemory: (review?: boolean) => void;
+  memoryDraft?: { text: string; sessionKey: string | null } | null;
+  onMemoryInserted?: () => void;
+  onOpenChanges: () => void;
   mode: PermissionMode;
   setMode: (mode: PermissionMode) => void;
   model: string;
@@ -162,6 +169,12 @@ export function resetPromptEnhancementAiState(
 
 export default function ChatInputBox({
   onSend,
+  nexus,
+  onOpenEngine,
+  onOpenMemory,
+  memoryDraft,
+  onMemoryInserted,
+  onOpenChanges,
   onContextUsage,
   onStop,
   isStreaming,
@@ -209,25 +222,37 @@ export default function ChatInputBox({
     handleInput: syncHistoryText,
   });
 
-  const activeTrigger = triggerFromText(text);
-  const effectiveModel = applyLongContextSuffix(model === 'default' ? 'claude-sonnet-4-6' : model, longContextEnabled);
+  const native = nexus !== undefined;
+  const { busy: proxyBusy } = useNexusProxy();
+  const activeTrigger = useMemo(() => triggerFromText(text), [text]);
+  const effectiveModel = native ? nexus?.model || '' : applyLongContextSuffix(model === 'default' ? 'claude-sonnet-4-6' : model, longContextEnabled);
   const usageMaxTokens = getModelContextLimit(effectiveModel);
   const usagePercentage = calculateContextPercentage(usageUsedTokens ?? 0, usageMaxTokens);
 
   useEffect(() => {
     let disposed = false;
-    getAgents()
-      .then(data => {
-        if (disposed || data.selectedAgentId === undefined) return;
-        const nextAgent = data.selectedAgentId || '';
+    setAgents([]);
+    setCommands(native ? ['/goal', '/team', '/retry-team', '/solo', '/new', '/clear', '/reset', '/resume', '/continue', '/context', '/memory', '/evolve', '/changes', '/plan'].map(name => ({ name })) : []);
+    setPrompts([]);
+    setSelectedAgentState('');
+    const refreshAgents = () => {
+      void getAgents(native).then(data => {
+        if (disposed) return;
+        setAgents(data.agents);
+        if (data.selectedAgentId === undefined) return;
+        const selected = data.selectedAgentId || '';
+        const nextAgent = !native || data.agents.some(agent => agent.id === selected) ? selected : '';
         setSelectedAgentState(nextAgent);
-        localStorage.setItem('selectedAgent', nextAgent);
-      })
-      .catch(() => {});
+        if (!native) localStorage.setItem('selectedAgent', nextAgent);
+      }).catch(() => {});
+    };
+    refreshAgents();
+    window.addEventListener('ccnexus:agents-changed', refreshAgents);
     return () => {
       disposed = true;
+      window.removeEventListener('ccnexus:agents-changed', refreshAgents);
     };
-  }, []);
+  }, [native]);
 
   const setSelectedAgent = useCallback((agent: string) => {
     setSelectedAgentState(agent);
@@ -288,6 +313,15 @@ export default function ChatInputBox({
   }, [closePromptEnhancer, sessionKey]);
 
   useEffect(() => {
+    if (!memoryDraft) return;
+    if (memoryDraft.sessionKey === (sessionKey ?? null)) {
+      setText(previous => previous.trim() ? previous + '\n\n' + memoryDraft.text : memoryDraft.text);
+      editorRef.current?.focus();
+    }
+    onMemoryInserted?.();
+  }, [memoryDraft, sessionKey, onMemoryInserted]);
+
+  useEffect(() => {
     if (!isStreaming) return;
     closePromptEnhancer();
   }, [closePromptEnhancer, isStreaming]);
@@ -312,24 +346,20 @@ export default function ChatInputBox({
         .catch(() => setFiles([]));
     }
 
-    if (activeTrigger.trigger === '#' && agents.length === 0) {
-      getAgents()
-        .then(data => setAgents(data.agents || []))
-        .catch(() => setAgents([]));
-    }
-
+    let disposed = false;
     if (activeTrigger.trigger === '!' && prompts.length === 0) {
-      getPrompts()
-        .then(data => setPrompts(data.prompts || []))
-        .catch(() => setPrompts([]));
+      getPrompts(native)
+        .then(data => { if (!disposed) setPrompts(data.prompts || []); })
+        .catch(() => {});
     }
 
-    if (activeTrigger.trigger === '/' && commands.length === 0) {
+    if (!native && activeTrigger.trigger === '/' && commands.length === 0) {
       getCommands()
-        .then(data => setCommands(data.commands || []))
-        .catch(() => setCommands([]));
+        .then(data => { if (!disposed) setCommands(data.commands || []); })
+        .catch(() => {});
     }
-  }, [activeTrigger, agents.length, commands.length, files.length, prompts.length]);
+    return () => { disposed = true; };
+  }, [activeTrigger, native, commands.length, files.length, prompts.length]);
 
   const completionItems = useMemo<CompletionItem[]>(() => {
     if (!activeTrigger) return [];
@@ -392,13 +422,29 @@ export default function ChatInputBox({
   const submit = useCallback(async (queue = false) => {
     const trimmed = text.trim();
     if (!trimmed && attachments.length === 0) return;
-    if (visionState.status === 'working') return;
+    if (visionState.status === 'working' || (native && proxyBusy)) return;
+    if (native && /^\/(team|solo|goal)$/i.test(trimmed)) {
+      setText(trimmed + ' ');
+      editorRef.current?.focus();
+      return;
+    }
+    if (native && !attachments.length && /^\/(memory|changes|evolve)$/i.test(trimmed)) {
+      setText('');
+      if (trimmed.toLowerCase() === '/changes') onOpenChanges();
+      else onOpenMemory(trimmed.toLowerCase() === '/evolve');
+      return;
+    }
+    if (native && !nexus?.configured
+        && (attachments.length || !/^\/(new|clear|reset|resume|continue|plan|context)(?:\s|$)/i.test(trimmed))) {
+      onOpenEngine();
+      return;
+    }
 
     let finalText = trimmed;
     let sendAttachments: { type: string; name: string; data: string; described?: boolean; mediaType?: string }[] = attachments;
     const config = loadVisionConfig();
 
-    if (isVisionActive(config)) {
+    if (!native && isVisionActive(config)) {
       const imageAttachments = attachments.filter(a => a.type === 'image');
       if (imageAttachments.length > 0) {
         setVisionState({ status: 'working', done: 0, total: imageAttachments.length, message: '' });
@@ -446,12 +492,12 @@ export default function ChatInputBox({
       selectedAgent,
       streaming,
       alwaysThinking,
-      applyLongContextSuffix(model === 'default' ? 'claude-sonnet-4-6' : model, longContextEnabled),
+      effectiveModel,
       trimmed,
     );
     setText('');
     setAttachments([]);
-  }, [alwaysThinking, attachments, effectiveModel, longContextEnabled, model, onContextUsage, onSend, reasoning, recordInputHistory, selectedAgent, streaming, text, visionState.status]);
+  }, [alwaysThinking, attachments, effectiveModel, mode, native, nexus, onContextUsage, onOpenChanges, onOpenEngine, onOpenMemory, onSend, proxyBusy, reasoning, recordInputHistory, selectedAgent, streaming, text, visionState.status]);
 
   const selectCompletion = (item: CompletionItem) => {
     if (!activeTrigger) return;
@@ -505,6 +551,26 @@ export default function ChatInputBox({
         </div>
       )}
       <ContextBar
+        native={native}
+        taskMode={/^\/(team|goal)(?:\s|$)/i.exec(text)?.[1].toLowerCase()}
+        onTaskMode={next => {
+          setText(previous => {
+            const current = /^\/(team|solo|goal)(?:\s+|$)/i.exec(previous);
+            const body = previous.slice(current?.[0].length ?? 0);
+            return current?.[1].toLowerCase() === next ? body : '/' + next + ' ' + body;
+          });
+          window.requestAnimationFrame(() => {
+            const editor = editorRef.current;
+            if (!editor) return;
+            editor.focus();
+            const selection = window.getSelection();
+            selection?.selectAllChildren(editor);
+            selection?.collapseToEnd();
+          });
+        }}
+        onOpenMemory={() => onOpenMemory()}
+        onOpenChanges={onOpenChanges}
+        onShowUsage={() => onContextUsage?.({})}
         attachments={attachments}
         percentage={usagePercentage}
         usedTokens={usageUsedTokens}
@@ -533,6 +599,10 @@ export default function ChatInputBox({
       <CompletionDropdown items={completionItems} onSelect={selectCompletion} />
 
       <ButtonArea
+        nexus={nexus}
+        agents={agents}
+        onOpenEngine={onOpenEngine}
+        proxyBusy={native && proxyBusy}
         hasInputContent={!!text.trim() || attachments.length > 0}
         hasPromptText={!!text.trim()}
         isStreaming={isStreaming}

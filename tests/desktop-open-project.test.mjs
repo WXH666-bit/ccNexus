@@ -49,6 +49,7 @@ test('chat header exposes a top-level desktop open project action', () => {
   assert.match(header, /onOpenProject/);
   assert.match(chat, /handleOpenProject/);
   assert.match(chat, /desktopApi\.openProject/);
+  assert.match(chat, /const handleOpenProject[\s\S]*?fileEditorState\?\.dirty && !window\.confirm\([^\n]+\) return;[\s\S]*?await desktopApi\.openProject\(\)/);
   assert.match(chat, /handleWorkspaceChanged/);
   assert.doesNotMatch(chat, /setWorkspace\(project\.path\)/);
   assert.match(chat, /<FileExplorer[\s\S]*onWorkspaceChange=\{handleWorkspaceChanged\}[\s\S]*showEditor=\{false\}/);

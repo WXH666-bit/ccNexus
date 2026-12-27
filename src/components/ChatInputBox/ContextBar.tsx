@@ -1,4 +1,4 @@
-import { Paperclip, X } from 'lucide-react';
+import { GitCompareArrows, NotebookPen, Paperclip, Target, UsersRound, X } from 'lucide-react';
 import TokenIndicator from './TokenIndicator';
 import QueueOrb from '../QueueOrb';
 import type { QueuedChatMessage } from '../../utils/abortWindowState.js';
@@ -10,6 +10,12 @@ interface Attachment {
 }
 
 interface Props {
+  taskMode?: string;
+  onTaskMode: (mode: 'goal' | 'team') => void;
+  native?: boolean;
+  onOpenMemory: () => void;
+  onOpenChanges: () => void;
+  onShowUsage: () => void;
   attachments: Attachment[];
   percentage: number;
   usedTokens?: number;
@@ -23,6 +29,12 @@ interface Props {
 }
 
 export default function ContextBar({
+  native,
+  taskMode,
+  onTaskMode,
+  onOpenMemory,
+  onOpenChanges,
+  onShowUsage,
   attachments,
   percentage,
   usedTokens,
@@ -49,13 +61,37 @@ export default function ContextBar({
             }}
           />
         </label>
+        {native && (
+          <button type="button" className="context-tool-btn" title="项目记忆" aria-label="项目记忆" onClick={onOpenMemory}>
+            <NotebookPen size={15} />
+          </button>
+        )}
+        {native && (
+          <button type="button" className="context-tool-btn" title="Git 变更" aria-label="Git 变更" onClick={onOpenChanges}>
+            <GitCompareArrows size={16} />
+          </button>
+        )}
+        {native && <>
+          <button type="button" className="context-tool-btn nexus-team-mode" aria-pressed={taskMode === 'team'}
+            onClick={() => onTaskMode('team')} title="本次使用多智能体协作 · /team" aria-label="多智能体协作">
+            <UsersRound size={16} /><span>多智能体</span>
+          </button>
+          <button type="button" className="context-tool-btn nexus-team-mode" aria-pressed={taskMode === 'goal'}
+            onClick={() => onTaskMode('goal')} title="自主规划与执行 · /goal" aria-label="自主规划与执行">
+            <Target size={16} /><span>自主规划</span>
+          </button>
+        </>}
         <div className="context-token-indicator">
-          <TokenIndicator
+          {native ? (usedTokens != null && (
+            <button type="button" className="nexus-tokens" title="查看模型用量" onClick={onShowUsage}>
+              {usedTokens.toLocaleString()} tokens
+            </button>
+          )) : <TokenIndicator
             percentage={percentage}
             usedTokens={usedTokens}
             maxTokens={maxTokens}
             size={14}
-          />
+          />}
         </div>
         <div className="context-tool-divider" />
         <QueueOrb queue={queue} onRemove={onRemoveQueued} onUpdate={onUpdateQueued} onClear={onClearQueued} />

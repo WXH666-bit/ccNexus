@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import App from './App';
+import { NexusProxyProvider } from './components/NexusProxyControl';
 import './i18n';
 import './index.css';
 import './codex.css';
 import './resizable.css';
+import './liquid.css';
 import {
   applyAppearancePreferences,
   getLocalAppearancePreferences,
@@ -29,7 +31,9 @@ async function bootstrap() {
 
   createRoot(document.getElementById('root')!).render(
     <HashRouter>
-      <App />
+      <NexusProxyProvider>
+        <App />
+      </NexusProxyProvider>
     </HashRouter>
   );
 }

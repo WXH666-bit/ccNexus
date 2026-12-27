@@ -84,7 +84,7 @@ test('ChatView seeds context usage from restored history before the next live us
 
   assert.match(source, /estimateMessagesUsedTokens/);
   assert.match(source, /extractMessagesUsedTokens/);
-  assert.match(source, /setMessages\(visibleChatMessages\(history\.messages\)\);\s*setUsageUsedTokens\(extractMessagesUsedTokens\(history\.messages\) \?\? readStoredContextUsage\(history\.sessionId\) \?\? estimateMessagesUsedTokens\(history\.messages\)\);/s);
+  assert.match(source, /setMessages\(visibleChatMessages\(history\.messages\)\);\s*if \(history\.sessionId\.startsWith\('nexus-'\)\) setUsageUsedTokens\(extractMessagesUsedTokens\(history\.messages\)\);\s*else setUsageUsedTokens\(extractMessagesUsedTokens\(history\.messages\) \?\? readStoredContextUsage\(history\.sessionId\) \?\? estimateMessagesUsedTokens\(history\.messages\)\);/s);
   assert.match(source, /case 'rewind_complete': \{[\s\S]*setUsageUsedTokens\(extractMessagesUsedTokens\(msg\.messages\) \?\? estimateMessagesUsedTokens\(msg\.messages\)\);/);
   assert.match(source, /setMessages\(\[\]\);\s*setUsageUsedTokens\(undefined\);/s);
   assert.doesNotMatch(source, /setMessages\(\[\]\);\s*setUsageUsedTokens\(readStoredContextUsage\(urlSessionId\)\);/s);

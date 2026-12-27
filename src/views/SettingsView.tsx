@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import ResizeHandle from '../components/ResizeHandle';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Palette, Shield, Bot, Server, BarChart3, Globe,
+  Palette, Shield, Bot, Server, BarChart3, Globe, SlidersHorizontal,
   Code2, Zap, Settings as SettingsIcon, Sparkles, ChevronLeft, Eye
 } from 'lucide-react';
 import BasicConfigSection from '../components/settings/BasicConfigSection';
+import NexusFeaturesSection from '../components/settings/NexusFeaturesSection';
 import PermissionsSection from '../components/settings/PermissionsSection';
 import AgentSection from '../components/settings/AgentSection';
 import ProviderManageSection from '../components/settings/ProviderManageSection';
@@ -20,6 +21,7 @@ import VisionAssistSection from '../components/settings/VisionAssistSection';
 
 const sections = [
   { id: 'basic', labelKey: 'settings.sections.basic', icon: <Globe size={16} /> },
+  { id: 'nexus', labelKey: 'settings.sections.nexus', icon: <SlidersHorizontal size={16} /> },
   { id: 'permissions', labelKey: 'settings.sections.permissions', icon: <Shield size={16} /> },
   { id: 'agents', labelKey: 'settings.sections.agents', icon: <Bot size={16} /> },
   { id: 'providers', labelKey: 'settings.sections.providers', icon: <Server size={16} /> },
@@ -35,12 +37,16 @@ const sections = [
 export default function SettingsView() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState('basic');
+  const location = useLocation();
+  const [activeSection, setActiveSection] = useState(() =>
+    new URLSearchParams(location.search).get('section') === 'nexus' ? 'nexus' : 'basic');
 
   const renderSection = () => {
     switch (activeSection) {
       case 'basic':
         return <BasicConfigSection />;
+      case 'nexus':
+        return <NexusFeaturesSection />;
       case 'permissions':
         return <PermissionsSection />;
       case 'agents':

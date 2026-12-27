@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from 'lucide-react';
 import type { ToolResultBlock, ToolUseBlock } from '../../types';
 
@@ -43,8 +43,16 @@ export default function BashToolBlock({ block, result, isStreaming = false }: Pr
   const partialCommand = getStringInput(block._partialCommand);
   const command = (block.input.command as string) || partialCommand;
   const commandSummary = getCommandSummary(block.input, partialCommand, Boolean(block._partialInput));
-  const output = resultText(result);
-  const statusClass = result ? (result.is_error ? 'error' : 'success') : 'running';
+  const output = result ? resultText(result) : block._output || '';
+  const stopped = !result && !isStreaming && block.name === 'shell_command';
+  const statusClass = result ? (result.is_error ? 'error' : 'success') : stopped ? 'error' : 'running';
+  const outputRef = useRef<HTMLPreElement>(null);
+  const follow = useRef(true);
+
+  useEffect(() => {
+    const el = outputRef.current;
+    if (el && follow.current && isStreaming) el.scrollTop = el.scrollHeight;
+  }, [output, isStreaming]);
 
   useEffect(() => {
     if (isStreaming) setExpanded(true);
@@ -57,7 +65,7 @@ export default function BashToolBlock({ block, result, isStreaming = false }: Pr
         onClick={() => setExpanded(prev => !prev)}
       >
         <span className="tool-icon"><Terminal size={14} /></span>
-        <span className="tool-label">运行命令</span>
+        {stopped ? <span className="tool-label">命令已停止</span> : <span className="tool-label">运行命令</span>}
         <span className="tool-summary" title={commandSummary}>{commandSummary}</span>
         <span className={`status-dot ${statusClass}`} />
       </div>
@@ -67,7 +75,11 @@ export default function BashToolBlock({ block, result, isStreaming = false }: Pr
       >
         <div className="tool-block-body-inner">
           <pre className="command-text">{command || '正在准备命令…'}</pre>
-          {output && <pre className={`command-output ${result?.is_error ? 'error' : ''}`}>{output}</pre>}
+          {output && <pre ref={outputRef} className={`command-output ${result?.is_error ? 'error' : ''}`}
+            onScroll={event => {
+              const el = event.currentTarget;
+              follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 16;
+            }}>{output}</pre>}
         </div>
       </div>
     </div>

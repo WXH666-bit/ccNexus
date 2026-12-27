@@ -4,6 +4,8 @@ import path from 'node:path';
 import { isHiddenHistoryText, readClaudeSessionMessages } from '../../server/claudeHistory.js';
 import { claudeProjectSessionsDir, encodeClaudeProjectPath } from '../../server/claudeProjectPaths.js';
 import { createPromptEnhancementUsageStore } from './promptEnhancementUsageStore.js';
+import { isNexusSession, NexusSessions } from '../agent/sessions.js';
+import { agentHistory } from '../agent/team.js';
 
 const PROJECT_INDEX_DIR = 'projects';
 const PROJECT_INDEX_VERSION = 1;
@@ -449,6 +451,8 @@ export class DesktopSessionService {
   } = {}) {
     this.homeDir = homeDir;
     this.cwd = normalizeWorkspacePath(cwd);
+    this.nexus = new NexusSessions(homeDir, this.cwd);
+    this.nexusWorkspaces = new Map([[this.cwd, this.nexus]]);
     this.sessionsDir = path.join(homeDir, '.ccnexus', 'sessions');
     this.runtimeLifecycleFile = path.join(homeDir, '.ccnexus', RUNTIME_LIFECYCLE_FILE);
     this.runtimeLifecycleJsonlFile = path.join(homeDir, '.ccnexus', RUNTIME_LIFECYCLE_JSONL_FILE);
@@ -462,6 +466,8 @@ export class DesktopSessionService {
 
   setCwd(nextCwd) {
     this.cwd = normalizeWorkspacePath(nextCwd);
+    this.nexus = this.nexusWorkspaces.get(this.cwd) || new NexusSessions(this.homeDir, this.cwd);
+    this.nexusWorkspaces.set(this.cwd, this.nexus);
   }
 
   async readRuntimeLifecycleSnapshot() {
@@ -595,7 +601,7 @@ export class DesktopSessionService {
 
   async listSessions() {
     const index = await this.readProjectIndex();
-    return [...index].sort((left, right) => right.updatedAt - left.updatedAt);
+    return [...index, ...await this.nexus.list()].sort((left, right) => right.updatedAt - left.updatedAt);
   }
 
   claudeProjectDir() {
@@ -604,6 +610,17 @@ export class DesktopSessionService {
 
   async loadSubagentHistory({ sessionId, agentId, description, toolUseId } = {}) {
     const response = { success: false, sessionId, toolUseId, agentId };
+    if (isNexusSession(sessionId)) {
+      const store = this.nexus;
+      try {
+        const { messages } = await store.load(sessionId);
+        if (this.nexus !== store) throw new Error('工作区已切换');
+        const answer = messages.find(item => Object.hasOwn(item.agentRuns || {}, agentId));
+        return agentHistory(answer, response);
+      } catch (error) {
+        return { ...response, error: error.message };
+      }
+    }
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) {
       return { ...response, error: 'Invalid session id' };
     }
@@ -812,8 +829,20 @@ export class DesktopSessionService {
   }
 
   async getSessions(options = {}) {
-    const synced = await this.syncWithClaude(options);
-    return { type: 'session_list', sessions: synced.sessions, deletedSessionIds: synced.deletedSessionIds };
+    const native = this.nexus;
+    const local = await native.list();
+    if (native !== this.nexus) throw new Error('工作区已切换');
+    let synced;
+    try {
+      synced = await this.syncWithClaude(options);
+    } catch (error) {
+      if (!local.length || native !== this.nexus) throw error;
+      console.warn('[Sessions] Claude 历史不可用', error.code);
+      synced = { sessions: await this.readProjectIndex().catch(() => []), deletedSessionIds: [] };
+    }
+    if (native !== this.nexus) throw new Error('工作区已切换');
+    const sessions = [...synced.sessions, ...local].sort((a, b) => b.updatedAt - a.updatedAt);
+    return { type: 'session_list', sessions, deletedSessionIds: synced.deletedSessionIds };
   }
 
   async getUsageStatistics(options = {}) {
@@ -859,6 +888,8 @@ export class DesktopSessionService {
     let promptEnhancementCost = 0;
 
     for (const { session, claudeProjectDir, workspacePath = null } of sessionEntries) {
+      // The existing cost ledger only knows Claude pricing.
+      if (isNexusSession(session.id)) continue;
       const workspaceKey = workspacePath
         ? encodeClaudeProjectPath(workspacePath)
         : path.basename(claudeProjectDir);
@@ -1097,6 +1128,10 @@ export class DesktopSessionService {
   }
 
   async loadSession(sessionId) {
+    if (isNexusSession(sessionId)) {
+      const { messages } = await this.nexus.load(sessionId);
+      return { type: 'session_history', sessionId, messages };
+    }
     const projectIndex = await this.readProjectIndex();
     if (!projectIndex.some((session) => session.id === sessionId)) {
       return { type: 'session_history', sessionId, messages: [] };
@@ -1155,11 +1190,23 @@ export class DesktopSessionService {
 
   async renameSession(sessionId, title) {
     if (!title?.trim()) throw new Error('Session title is required');
+    if (isNexusSession(sessionId)) {
+      await this.nexus.update(sessionId, ({ metadata }) => { metadata.title = title.trim(); });
+      return { type: 'session_renamed', session_id: sessionId, title: title.trim() };
+    }
     await this.saveSession({ id: sessionId, title: title.trim() });
     return { type: 'session_renamed', session_id: sessionId, title: title.trim() };
   }
 
   async toggleFavoriteSession(sessionId) {
+    if (isNexusSession(sessionId)) {
+      const { metadata } = await this.nexus.update(sessionId, ({ metadata }) => {
+        metadata.isFavorite = !metadata.isFavorite;
+        if (metadata.isFavorite) metadata.favoritedAt = Date.now();
+        else delete metadata.favoritedAt;
+      });
+      return { type: 'session_favorite_changed', sessionId, isFavorite: metadata.isFavorite, favoritedAt: metadata.favoritedAt };
+    }
     const index = await this.readProjectIndex();
     const session = index.find((entry) => entry.id === sessionId);
     if (!session) throw new Error('Session not found');
@@ -1183,6 +1230,10 @@ export class DesktopSessionService {
   }
 
   async deleteSession(sessionId) {
+    if (isNexusSession(sessionId)) {
+      await this.nexus.delete(sessionId);
+      return { type: 'session_deleted', sessionId };
+    }
     const messageFile = sessionFile(this.sessionsDir, sessionId);
     const claudeHistoryFile = path.join(this.claudeProjectDir(), `${sessionId}.jsonl`);
     const index = await this.readProjectIndex();

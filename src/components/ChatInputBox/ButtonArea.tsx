@@ -1,12 +1,17 @@
-import { AlertTriangle, ListOrdered, Send, Sparkles, Square } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Bot, ChevronDown, ListOrdered, Sparkles, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ConfigSelect from '../ConfigSelect';
 import ReasoningSelect from '../ReasoningSelect';
 import ModeSelect from './ModeSelect';
 import ModelSelect from './ModelSelect';
+import NexusProxyControl from '../NexusProxyControl';
 import type { PermissionMode } from '../../types';
 
 interface Props {
+  nexus?: NexusConnection | null;
+  proxyBusy: boolean;
+  agents: Array<{ id?: string; name: string }>;
+  onOpenEngine: () => void;
   hasInputContent: boolean;
   hasPromptText: boolean;
   isStreaming: boolean;
@@ -56,6 +61,10 @@ const MAX_EFFORT_CLAUDE_MODELS = new Set([
 ]);
 
 export default function ButtonArea({
+  nexus,
+  proxyBusy,
+  agents,
+  onOpenEngine,
   hasInputContent,
   hasPromptText,
   isStreaming,
@@ -81,11 +90,26 @@ export default function ButtonArea({
   onStop,
 }: Props) {
   const { t } = useTranslation();
+  const native = nexus !== undefined;
 
   return (
-    <div className="button-area" data-provider="claude">
+    <div className="button-area" data-provider={native ? 'nexus' : 'claude'}>
       <div className="button-area-left">
-        <ConfigSelect
+        <button type="button" className="selector-button nexus-engine-button" disabled={isStreaming}
+          onClick={onOpenEngine} title="对话引擎与模型" aria-haspopup="dialog">
+          <Bot size={15} />
+          <strong>{native ? 'Nexus' : 'Claude'}</strong>
+          {native && <span className="selector-button-text">{nexus?.configured ? nexus.model : '连接模型'}</span>}
+          <ChevronDown size={13} />
+        </button>
+        {native && <NexusProxyControl />}
+        {native && agents.length > 0 && (
+          <select aria-label="智能体角色" className="nexus-role" value={selectedAgent} onChange={event => setSelectedAgent(event.target.value)}>
+            <option value="">默认角色</option>
+            {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+        )}
+        {!native && <ConfigSelect
           selectedAgent={selectedAgent}
           onAgentChange={setSelectedAgent}
           streaming={streaming}
@@ -95,15 +119,15 @@ export default function ButtonArea({
           showToolAnchors={showToolAnchors}
           onShowToolAnchorsChange={setShowToolAnchors}
           onProviderSwitch={onProviderSwitch}
-        />
-        <ModeSelect value={mode} onChange={setMode} />
-        <ModelSelect
+        />}
+        <ModeSelect value={mode} onChange={setMode} native={native} disabled={native && isStreaming} />
+        {!native && <ModelSelect
           value={model}
           onChange={setModel}
           longContextEnabled={longContextEnabled}
           onLongContextChange={setLongContextEnabled}
-        />
-        <ReasoningSelect
+        />}
+        {!native && <ReasoningSelect
           value={reasoning}
           onChange={setReasoning}
           currentModel={model}
@@ -111,7 +135,7 @@ export default function ButtonArea({
           xhighEffortModels={XHIGH_EFFORT_CLAUDE_MODELS}
           maxEffortModels={MAX_EFFORT_CLAUDE_MODELS}
           disabled={!alwaysThinking}
-        />
+        />}
       </div>
 
       <div className="button-area-right">
@@ -130,7 +154,7 @@ export default function ButtonArea({
             <button
               type="button"
               className="enhance-prompt-button"
-              disabled={!hasInputContent}
+              disabled={!hasInputContent || proxyBusy}
               onClick={() => onSubmit(true)}
               title="加入队列"
             >
@@ -145,10 +169,10 @@ export default function ButtonArea({
             type="button"
             className="submit-button"
             onClick={() => onSubmit(false)}
-            disabled={!hasInputContent}
+            disabled={!hasInputContent || proxyBusy}
             title="Enter 发送"
           >
-            <Send size={16} />
+            <ArrowUp size={20} strokeWidth={2.5} />
           </button>
         )}
         {mode === 'auto' && (

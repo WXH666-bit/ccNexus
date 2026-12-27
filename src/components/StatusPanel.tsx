@@ -9,7 +9,9 @@ import {
   Circle,
   FileCode2,
   FileText,
+  GitMerge,
   ListChecks,
+  LockKeyhole,
   Loader2,
   Pencil,
   RotateCcw,
@@ -81,11 +83,17 @@ function subagentStatusIcon(status: SubAgentInfo['status']) {
   if (status === 'running') return <Loader2 size={14} className="status-panel-spin" />;
   if (status === 'completed') return <Check size={14} />;
   if (status === 'error') return <AlertCircle size={14} />;
+  if (status === 'blocked') return <LockKeyhole size={13} />;
+  if (status === 'review') return <GitMerge size={14} />;
   return <Circle size={12} />;
 }
 
 function statusText(status: string | undefined, t: (key: string, options?: Record<string, unknown>) => string) {
   switch (status) {
+    case 'cancelled': return '已停止';
+    case 'blocked': return '前置任务未完成';
+    case 'review': return '等待合并';
+    case 'running': return '运行中';
     case 'in_progress': return t('status.inProgress', { defaultValue: '进行中' });
     case 'completed': return t('status.completed', { defaultValue: '已完成' });
     case 'error': return t('status.error', { defaultValue: '失败' });
@@ -145,7 +153,8 @@ function SubagentProcessDetails({
       <div className="status-subagent-process-header">
         <div>
           <div className="status-subagent-process-title">{t('status.subagentProcessTitle', { defaultValue: '子代理进程' })}</div>
-          {agent.agentId ? <div className="status-subagent-process-subtitle">{agent.agentId}</div> : null}
+          {agent.role ? <div className="status-subagent-process-subtitle">{agent.activity || agent.description}</div>
+            : agent.agentId ? <div className="status-subagent-process-subtitle">{agent.agentId}</div> : null}
         </div>
         {stats ? <div className="status-subagent-process-stats">{stats}</div> : null}
       </div>
@@ -213,6 +222,8 @@ function StatusSubagentList({
 }) {
   const { t } = useTranslation();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const requestToken = useRef(0);
+  const expandedStatus = subagents.find(agent => agent.id === expandedId)?.status;
   const subagentsRef = useRef(subagents);
   const historiesRef = useRef(histories);
   useEffect(() => { subagentsRef.current = subagents; }, [subagents]);
@@ -221,6 +232,7 @@ function StatusSubagentList({
   const requestHistory = useCallback(async (agent: SubAgentInfo) => {
     if (!sessionId || !window.ccNexusDesktop?.loadSubagentHistory || !onHistory) return;
     const key = agent.id || agent.agentId || agent.name;
+    const token = ++requestToken.current;
     try {
       const response = await window.ccNexusDesktop.loadSubagentHistory({
         sessionId,
@@ -228,8 +240,11 @@ function StatusSubagentList({
         description: agent.description || agent.prompt || agent.name,
         toolUseId: agent.toolUseId || agent.id,
       });
+      if (token !== requestToken.current || response.sessionId !== sessionId) return;
+      if (agent.role && (response.agentId !== agent.agentId || response.toolUseId !== agent.toolUseId)) return;
       onHistory(key, response);
     } catch (error) {
+      if (token !== requestToken.current) return;
       onHistory(key, {
         success: false,
         sessionId,
@@ -245,14 +260,16 @@ function StatusSubagentList({
     const agent = subagentsRef.current.find(item => item.id === expandedId);
     if (!agent || !sessionId) return;
     const key = agent.id || agent.agentId || agent.name;
-    if (!historiesRef.current[key]) void requestHistory(agent);
-    if (!isStreaming || agent.status !== 'running') return;
-    const timer = window.setInterval(() => {
+    if (agent.role || !historiesRef.current[key]) void requestHistory(agent);
+    const timer = isStreaming && agent.status === 'running' ? window.setInterval(() => {
       const current = subagentsRef.current.find(item => item.id === expandedId);
       if (current?.status === 'running') void requestHistory(current);
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [expandedId, isStreaming, requestHistory, sessionId]);
+    }, 2000) : undefined;
+    return () => {
+      requestToken.current++;
+      window.clearInterval(timer);
+    };
+  }, [expandedId, expandedStatus, isStreaming, requestHistory, sessionId]);
 
   if (subagents.length === 0) {
     return <div className="status-panel-empty"><Bot size={18} /><span>{t('status.noSubagents')}</span></div>;
@@ -274,13 +291,16 @@ function StatusSubagentList({
               aria-expanded={expanded}
             >
               <span className="status-subagent-icon">{subagentStatusIcon(agent.status)}</span>
-              <span className="status-subagent-type">{agent.type || t('status.subagentType', { defaultValue: '子代理' })}</span>
+              <span className="status-subagent-type">{agent.number && '#' + agent.number + ' '}{agent.type || t('status.subagentType', { defaultValue: '子代理' })}</span>
               <span className="status-subagent-description" title={agent.prompt || description}>{description}</span>
               <span className="status-subagent-chevron">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
             </button>
             {expanded ? (
               <div className="status-subagent-details">
-                <div className="status-subagent-detail-label">{statusText(agent.status, t)}</div>
+                <div className="status-subagent-detail-label">
+                  {agent.reused ? '已复用' : statusText(agent.status, t)}
+                  {Boolean(agent.dependsOn?.length) && ' · 依赖 ' + agent.dependsOn?.map(n => '#' + n).join('、')}
+                </div>
                 <SubagentProcessDetails
                   agent={agent}
                   history={histories[historyKey]}

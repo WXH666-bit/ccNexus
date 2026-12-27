@@ -96,10 +96,27 @@
       "maxDesc": "Maximum thinking, slowest but most thorough"
     }
   },
+  "proxy": {
+    "title": "Model proxy",
+    "short": "Proxy",
+    "edit": "Configure proxy",
+    "enable": "Use proxy for model requests",
+    "address": "Local port or proxy address",
+    "placeholder": "7890 or http://127.0.0.1:7890",
+    "help": "A port alone uses a local HTTP proxy. HTTPS and SOCKS5 addresses are also supported. Applies to the next model turn in all projects. System network settings stay unchanged.",
+    "direct": "Direct model connection",
+    "unavailable": "Could not read proxy settings. Click to configure.",
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "apply": "Save and enable",
+    "saving": "Saving…"
+  },
   "settings": {
     "title": "Settings",
     "sections": {
       "basic": "Basic",
+      "nexus": "Nexus features",
       "permissions": "Permissions",
       "agents": "Agents",
       "providers": "Providers",
@@ -110,6 +127,29 @@
       "appearance": "Appearance",
       "prompt": "Prompt Enhancer",
       "vision": "Vision Assist"
+    },
+    "nexus": {
+      "scope": "Changes apply to the next turn in this project only.",
+      "disable": "Turn all off",
+      "reset": "Reset these settings",
+      "confirm": "Reset these settings and turn off all features on this page? Sessions and memories will be kept.",
+      "loading": "Loading project settings…",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "retry": "Reload",
+      "execution": "Chat and collaboration",
+      "context": "Context and memory",
+      "learning": "Task reflections",
+      "autoPlan": ["Automatic task lists", "Allow the model to create and update task lists in regular chats."],
+      "autoDelegate": ["Automatic delegation", "Let the coordinator assign tasks. You can always use /team or /goal for one turn."],
+      "retryBusy": ["Retry busy workers", "Allow each worker one retry if the provider is busy or temporarily unavailable."],
+      "autoSummary": ["Summarize long conversations", "Make an additional model call for long histories. When off, send recent turns that fit and keep full history locally."],
+      "recallMemory": ["Recall project memories", "Use relevant entries within their sharing scope. Local entries stay private. Pinned notes have a separate switch in /memory."],
+      "trackUsage": ["Count memory references", "With automatic recall enabled, count references and related goal outcomes locally for each version."],
+      "rememberOpenWork": ["Index unfinished work", "List open plans, team assignments and goals in /memory."],
+      "evolution": ["Self-improvement", "Prepare local review drafts. Only suggestions approved in /evolve enter the library."],
+      "learnSuccess": ["Extract successful workflows", "Collect reusable steps from completed tasks and successful retests."],
+      "learnFailure": ["Analyze unresolved issues", "Propose lessons from unsuccessful checks and reviews."]
     },
     "basic": {
       "workDir": "Working Directory",

@@ -14,8 +14,8 @@ const contextBar = read('../src/components/ChatInputBox/ContextBar.tsx');
 const styles = read('../src/index.css');
 
 test('ChatView keeps the generating indicator above the composer while status review lives in the right sidebar', () => {
-  assert.match(chatView, /<GeneratingResponseIndicator isStreaming=\{isStreaming\} \/>/);
-  assert.match(chatView, /<GeneratingResponseIndicator isStreaming=\{isStreaming\} \/>[\s\S]*<ChatInputBox/);
+  assert.match(chatView, /<GeneratingResponseIndicator isStreaming=\{isStreaming\} activeStep=\{native \? activePlanStep\([\s\S]*?<ChatInputBox/);
+  assert.match(indicator, /activeStep \|\| '正在生成响应/);
   assert.match(chatView, /<RightWorkspaceSidebar[\s\S]*reviewContent=\{\([\s\S]*<StatusPanel[\s\S]*variant="sidebar"/);
   assert.match(indicator, /useElapsedStreamingSeconds/);
   assert.match(indicator, /className="generating-response-indicator"/);

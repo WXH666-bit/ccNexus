@@ -13,6 +13,8 @@ interface ModeInfo {
 }
 
 interface Props {
+  native?: boolean;
+  disabled?: boolean;
   value: PermissionMode;
   onChange: (value: PermissionMode) => void;
 }
@@ -57,7 +59,7 @@ const MODES: ModeInfo[] = [
   },
 ];
 
-export default function ModeSelect({ value, onChange }: Props) {
+export default function ModeSelect({ value, onChange, native, disabled }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const currentMode = MODES.find(mode => mode.id === value) || MODES[0];
@@ -97,6 +99,7 @@ export default function ModeSelect({ value, onChange }: Props) {
           currentMode.dangerous ? 'mode-dangerous-active' : '',
         ].filter(Boolean).join(' ')}
         onClick={handleToggle}
+        disabled={disabled}
         title={currentMode.title}
       >
         <CurrentIcon size={15} />
@@ -106,7 +109,7 @@ export default function ModeSelect({ value, onChange }: Props) {
 
       {isOpen && (
         <div className="selector-dropdown mode-select-dropdown">
-          {MODES.map(mode => {
+          {MODES.filter(mode => !native || (!mode.auto && !mode.dangerous)).map(mode => {
             const Icon = mode.icon;
             const selected = mode.id === currentMode.id;
 

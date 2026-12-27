@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 interface Props {
   isStreaming: boolean;
+  activeStep?: string;
 }
 
 function useElapsedStreamingSeconds(isStreaming: boolean): number {
@@ -41,7 +42,7 @@ function formatElapsedTime(seconds: number): string {
   return `${minutes} 分 ${remainingSeconds} 秒`;
 }
 
-export default function GeneratingResponseIndicator({ isStreaming }: Props) {
+export default function GeneratingResponseIndicator({ isStreaming, activeStep }: Props) {
   const elapsedSeconds = useElapsedStreamingSeconds(isStreaming);
 
   if (!isStreaming) return null;
@@ -49,7 +50,7 @@ export default function GeneratingResponseIndicator({ isStreaming }: Props) {
   return (
     <div className="generating-response-indicator" role="status" aria-live="polite">
       <Loader2 size={16} className="generating-response-spinner" />
-      <span className="generating-response-text">正在生成响应...</span>
+      <span className="generating-response-text" title={activeStep}>{activeStep || '正在生成响应...'}</span>
       <span className="generating-response-time">（已用 {formatElapsedTime(elapsedSeconds)}）</span>
     </div>
   );

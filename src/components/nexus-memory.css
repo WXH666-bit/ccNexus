@@ -1,0 +1,128 @@
+.nexus-dialog.nexus-memory[open] {
+  width: min(860px, calc(100vw - 44px));
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nexus-memory header { padding: 15px 20px; border-bottom: 1px solid var(--border-color); }
+.nexus-memory h3, .memory-cards span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nexus-memory h4 { margin: 0; font-size: 14px; }
+.nexus-memory > p { padding: 20px; }
+.memory-layout {
+  display: grid;
+  grid-template-columns: clamp(224px, 30%, 258px) minmax(0, 1fr);
+  min-height: 0;
+  height: min(510px, calc(100vh - 155px));
+}
+.memory-layout > nav {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px;
+  border-right: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-tertiary) 45%, transparent);
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+}
+.nexus-memory nav button {
+  text-align: left;
+  background: transparent;
+  border: 0;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  gap: 7px;
+}
+.nexus-memory nav button:is([aria-current=true], [aria-pressed=true]) {
+  color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 12%, transparent);
+}
+.nexus-memory nav small { margin-left: auto; white-space: nowrap; color: var(--text-secondary); }
+.memory-library-heading, .nexus-memory-controls, .memory-options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.memory-library-heading {
+  border-top: 1px solid var(--border-color);
+  margin-top: 8px;
+  padding: 10px 0 4px 10px;
+}
+.nexus-memory .memory-library-heading button { color: var(--accent-blue); padding: 5px 8px; gap: 3px; }
+.memory-search { display: flex; position: relative; align-items: center; }
+.memory-search svg { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
+.nexus-memory .memory-search input:not([type=checkbox]) { padding: 7px 8px 7px 30px; width: 100%; }
+.memory-filter { display: flex; justify-content: space-between; margin: 6px 0; }
+.nexus-memory .memory-filter button { font-size: 12px; padding: 5px; color: var(--text-secondary); white-space: nowrap; }
+.memory-cards { min-height: 60px; overflow-y: auto; }
+.memory-cards p { text-align: center; margin: 18px 0; }
+.memory-cards button { width: 100%; margin-bottom: 2px; }
+.memory-cards svg { flex: none; }
+.memory-layout > form, .memory-pending { overflow: auto; padding: 21px 24px; }
+.nexus-memory .memory-layout > form { display: flex; flex-direction: column; gap: 14px; }
+.nexus-memory textarea, .memory-options select {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  min-width: 0;
+}
+.nexus-memory textarea {
+  flex: 1;
+  min-height: 110px;
+  resize: none;
+  line-height: 1.65;
+  padding: 12px 14px;
+}
+.nexus-memory textarea:focus, .memory-options select:focus-visible { outline: 1px solid var(--accent-blue); }
+.memory-options { justify-content: flex-start; flex-wrap: wrap; }
+.nexus-memory-controls span, .nexus-memory footer [role=status] { font-size: 12px; color: var(--text-secondary); }
+.nexus-memory-controls span:last-child { white-space: nowrap; }
+.nexus-memory button.memory-delete { color: var(--accent-red); }
+.nexus-memory .nexus-memory-controls button { border: none; background: none; padding: 4px 0; }
+.nexus-memory form footer { margin-top: auto; flex-wrap: wrap; }
+.nexus-memory button.nexus-clear { margin-right: auto; background: transparent; border-color: transparent; }
+.nexus-memory button.nexus-clear:hover { background: var(--bg-hover); }
+.memory-pending article { padding: 18px 0; overflow-wrap: anywhere; }
+.memory-pending article + article { border-top: 1px solid var(--border-color); }
+.memory-pending ul { padding-left: 20px; color: var(--text-secondary); margin: 10px 0; line-height: 1.7; }
+.memory-pending > p { margin-top: 12px; }
+.memory-review-title { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; }
+.memory-review-title small { font-size: 12px; color: var(--accent-green); white-space: nowrap; }
+.memory-review-title small[data-result=blocked] { color: var(--accent-orange); }
+.memory-review article p { margin: 8px 0 12px; white-space: pre-wrap; }
+.memory-review article footer { flex-wrap: wrap; }
+.memory-review article button { padding: 6px 10px; }
+.memory-review article button:last-child { color: var(--accent-blue); }
+.memory-evidence {
+  margin: 0;
+  list-style: none;
+  padding: 9px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  max-height: 112px;
+  flex: none;
+  overflow: auto;
+}
+.memory-usage { margin: 0; font-size: 12px; }
+.nexus-usage .nexus-references td { overflow-wrap: anywhere; }
+
+.assistant-row:has(> .nexus-remember) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 5px; }
+.assistant-row:has(> .nexus-remember) .message-content { grid-column: 1 / -1; }
+.assistant-row > .nexus-remember, .assistant-row > .nexus-remember + .copy-msg-btn {
+  position: static;
+  opacity: .7;
+  padding: 5px;
+}
+.assistant-row > .nexus-remember:is(:hover, :focus-visible),
+.assistant-row > .nexus-remember + .copy-msg-btn:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: var(--bg-hover);
+}

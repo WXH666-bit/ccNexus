@@ -24,11 +24,14 @@ test('package has desktop packaging scripts and electron-builder config', () => 
   assert.equal(pkg.dependencies?.ws, undefined);
   assert.ok(pkg.build.files.includes('src/utils/contextUsage.js'));
   assert.ok(pkg.build.files.includes('package.json'));
-  assert.ok(pkg.build.asarUnpack.includes('node_modules/@anthropic-ai/claude-agent-sdk-*/**'));
+  assert.ok(pkg.build.files.includes('!desktop/daemon/**'));
+  assert.ok(pkg.build.files.includes('!node_modules/@anthropic-ai/**'));
 });
 
-test('package pins the Claude SDK and publishes stable updates through public GitHub Releases', () => {
-  assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.218');
+test('Nexus installs without an agent SDK and publishes stable updates through public GitHub Releases', () => {
+  assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], undefined);
+  assert.equal(pkg.optionalDependencies?.['@anthropic-ai/claude-agent-sdk'], undefined);
+  assert.doesNotMatch(readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8'), /@anthropic-ai\/claude-agent-sdk/);
   assert.ok(pkg.dependencies['electron-updater']);
   assert.deepEqual(pkg.build.publish, {
     provider: 'github',

@@ -10,7 +10,7 @@ test('package exposes desktop-only development and packaging entry points', () =
 
   assert.equal(pkg.scripts.build, 'vite build');
   assert.equal(pkg.scripts['desktop:host'], 'electron desktop/main.js');
-  assert.equal(pkg.scripts['desktop:daemon'], 'node desktop/daemon/ccnexus-daemon.js');
+  assert.equal(pkg.scripts['desktop:daemon'], undefined);
   assert.match(pkg.scripts['desktop:dev'], /vite --port 5000/);
   assert.doesNotMatch(pkg.scripts['desktop:dev'], /node server\/index\.js/);
   assert.match(pkg.scripts['desktop:dev'], /electron desktop\/main\.js/);
